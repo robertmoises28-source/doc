@@ -19,6 +19,30 @@ MODULOS = [
     "Investigação Social",
 ]
 
+DESCRICAO_MODULO_CONTRATO = {
+    "Trabalhista": (
+        "diligências técnicas de investigação privada em âmbito trabalhista, incluindo "
+        "acompanhamento de campo (campana), verificação de atividades laborais paralelas, "
+        "constatação de concorrência desleal, desvio de conduta ou comprovação de aptidão física"
+    ),
+    "Conjugal": (
+        "diligências técnicas de investigação privada em âmbito conjugal e familiar, incluindo "
+        "acompanhamento de campo (campana) e registro objetivo de fatos e condutas em locais públicos"
+    ),
+    "Paradeiro de Pessoas e Bens": (
+        "diligências técnicas de localização e apuração de paradeiro de pessoas ou bens, "
+        "mediante consulta a fontes lícitas e observação de campo"
+    ),
+    "Antecedentes Criminais": (
+        "levantamento e consolidação de informações públicas e registros lícitos pertinentes "
+        "ao escopo solicitado pelo CONTRATANTE"
+    ),
+    "Investigação Social": (
+        "diligências técnicas de investigação social e verificação factual de idoneidade, "
+        "rotina e vínculos por meios lícitos"
+    ),
+}
+
 TEXTO_PADRAO_RELATO = (
     "No período indicado na ficha técnica, foram executadas diligências externas de "
     "observação sistemática e registro factual em vias públicas e locais de acesso "
@@ -168,7 +192,7 @@ HTML_BASE = """
       font-size: 14px;
     }
     textarea {
-      min-height: 120px;
+      min-height: 110px;
       resize: vertical;
     }
     .prancha-box {
@@ -314,6 +338,10 @@ FORM_CONTRATOS = """
         <input id="cnpj_cpf" type="text" name="cnpj_cpf">
       </div>
       <div>
+        <label for="inscricao_estadual">Inscrição Estadual (se aplicável)</label>
+        <input id="inscricao_estadual" type="text" name="inscricao_estadual">
+      </div>
+      <div>
         <label for="logradouro">Sede / Logradouro e Número (Rua/Av., nº)</label>
         <input id="logradouro" type="text" name="logradouro">
       </div>
@@ -337,10 +365,6 @@ FORM_CONTRATOS = """
         <label for="email">E-mail</label>
         <input id="email" type="email" name="email">
       </div>
-      <div>
-        <label for="inscricao_estadual">Inscrição Estadual (se aplicável)</label>
-        <input id="inscricao_estadual" type="text" name="inscricao_estadual">
-      </div>
     </div>
   </div>
 
@@ -352,12 +376,12 @@ FORM_CONTRATOS = """
         <input id="rep_nome" type="text" name="rep_nome">
       </div>
       <div>
-        <label for="rep_cargo">Cargo / Função (ex.: Sócio-Administrador)</label>
+        <label for="rep_cargo">Cargo / Função (ex.: Diretor / Sócio-Administrador)</label>
         <input id="rep_cargo" type="text" name="rep_cargo">
       </div>
       <div>
         <label for="rep_nacionalidade">Nacionalidade</label>
-        <input id="rep_nacionalidade" type="text" name="rep_nacionalidade" value="Brasileiro(a)">
+        <input id="rep_nacionalidade" type="text" name="rep_nacionalidade" value="brasileiro(a)">
       </div>
       <div>
         <label for="rep_estado_civil">Estado Civil</label>
@@ -390,17 +414,17 @@ FORM_CONTRATOS = """
         <input id="valor_total" type="text" name="valor_total">
       </div>
       <div>
-        <label for="prazo_dias">Prazo (ex.: 5 ou 5 (cinco))</label>
-        <input id="prazo_dias" type="text" name="prazo_dias">
+        <label for="prazo_dias">Prazo (ex.: 5 dias úteis)</label>
+        <input id="prazo_dias" type="text" name="prazo_dias" value="5 dias úteis">
       </div>
       <div>
-        <label for="foro">Foro</label>
+        <label for="foro">Foro / Comarca</label>
         <input id="foro" type="text" name="foro" value="Piracicaba/SP">
       </div>
     </div>
     <div style="margin-top: 12px;">
-      <label for="observacoes_contrato">Cláusulas / Condições Adicionais</label>
-      <textarea id="observacoes_contrato" name="observacoes_contrato" rows="5"></textarea>
+      <label for="observacoes_contrato">Disposições / Observações Adicionais (opcional)</label>
+      <textarea id="observacoes_contrato" name="observacoes_contrato" rows="3" placeholder="Opcional: adicione condições extras se necessário..."></textarea>
     </div>
   </div>
 
@@ -479,7 +503,7 @@ FORM_RELATORIOS = """
         </div>
         <div>
           <label for="data_hora_${indiceFoto}">Data / Hora (opcional)</label>
-          <input id="data_hora_${indiceFoto}" type="text" name="data_hora_${indiceFoto}" placeholder="Ex.: 04/12/2026 14:20">
+          <input id="data_hora_${indiceFoto}" type="text" name="data_hora_${indiceFoto}" placeholder="Ex.: 24/11/2026 14:20">
         </div>
       </div>
     `;
@@ -507,10 +531,49 @@ FORM_RELATORIOS = """
     container.appendChild(prancha);
   }
 
-  // Inicia com 1 página (2 fotos: Foto 1 e Foto 2)
   adicionarPaginaFotos();
 </script>
 """
+
+MESES_PT = {
+    1: "janeiro",
+    2: "fevereiro",
+    3: "março",
+    4: "abril",
+    5: "maio",
+    6: "junho",
+    7: "julho",
+    8: "agosto",
+    9: "setembro",
+    10: "outubro",
+    11: "novembro",
+    12: "dezembro",
+}
+
+
+def data_extenso_br(dt: datetime) -> str:
+    return f"{dt.day:02d} de {MESES_PT[dt.month]} de {dt.year}"
+
+
+def parse_valor_moeda(valor_str: str) -> float | None:
+    if not valor_str:
+        return None
+    limpo = re.sub(r"[^\d,\.]", "", valor_str.strip())
+    if not limpo:
+        return None
+    if "," in limpo and "." in limpo:
+        limpo = limpo.replace(".", "").replace(",", ".")
+    elif "," in limpo:
+        limpo = limpo.replace(",", ".")
+    try:
+        return float(limpo)
+    except ValueError:
+        return None
+
+
+def formatar_brl(quantia: float) -> str:
+    s = f"{quantia:,.2f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def limpar_nome_arquivo(prefixo: str, identificador: str) -> str:
@@ -597,6 +660,160 @@ def extrair_fotos_do_request(files, form) -> list[tuple[int, str, ImageReader, i
     return resultado
 
 
+def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, str]]]:
+    contratante = dados["razao_social"] or "CONTRATANTE"
+    cnpj_cpf = dados["cnpj_cpf"] or "não informado"
+    ie_parte = f", Inscrição Estadual nº {dados['inscricao_estadual']}" if dados["inscricao_estadual"] else ""
+    endereco_parte = dados["logradouro"] or "não informado"
+    bairro_parte = dados["bairro"] or "não informado"
+    cidade_uf_parte = dados["cidade_uf"] or "Piracicaba/SP"
+    cep_parte = dados["cep"] or "não informado"
+    tel_parte = dados["telefone"] or "não informado"
+    email_parte = dados["email"] or "não informado"
+
+    if dados["rep_nome"]:
+        rep_texto = (
+            f", neste ato representada na forma de seu ato constitutivo por seu(sua) representante legal "
+            f"{dados['rep_nome']}, nacionalidade {dados['rep_nacionalidade'] or 'brasileiro(a)'}, "
+            f"estado civil {dados['rep_estado_civil'] or 'não informado'}, profissão {dados['rep_profissao'] or 'não informada'}, "
+            f"cargo/função {dados['rep_cargo'] or 'Representante Legal'}, portador(a) do RG nº {dados['rep_rg'] or 'não informado'} "
+            f"e inscrito(a) no CPF sob o nº {dados['rep_cpf'] or 'não informado'}."
+        )
+    else:
+        rep_texto = "."
+
+    qual_contratante = (
+        f"CONTRATANTE: {contratante}, inscrito(a) no CNPJ/CPF sob o nº {cnpj_cpf}{ie_parte}, "
+        f"com sede/endereço na {endereco_parte}, Bairro {bairro_parte}, Cidade/UF {cidade_uf_parte}, "
+        f"CEP {cep_parte}, telefone {tel_parte}, e-mail {email_parte}{rep_texto}"
+    )
+
+    qual_contratado = (
+        "CONTRATADO: Robert Moisés Eduardo da Silva, atuando sob o nome fantasia A.I.C - Agência de "
+        "Investigação Charlie, detetive particular autônomo, inscrito no CPF sob o nº 333.356.558-77 e "
+        "regularmente cadastrado como prestador autônomo junto à Prefeitura Municipal sob a Inscrição "
+        "Municipal nº 687906, telefone (19) 99025-6320, e-mail charlie.investigacaosp@gmail.com. "
+        "As partes acima qualificadas têm entre si justo e acertado o presente Contrato de Prestação de "
+        "Serviços de Investigação Particular, regido pelas cláusulas e condições seguintes:"
+    )
+
+    modulo_upper = (dados["modulo"] or "Trabalhista").upper()
+    desc_modulo = DESCRICAO_MODULO_CONTRATO.get(
+        dados["modulo"],
+        "diligências técnicas de investigação privada e coleta lícita de dados e informações",
+    )
+    alvo = dados["alvo_bem"] or "não informado"
+    prazo = dados["prazo_dias"] or "5 dias úteis"
+    foro = dados["foro"] or "Piracicaba/SP"
+
+    valor_num = parse_valor_moeda(dados["valor_total"])
+    if valor_num is not None:
+        total_fmt = formatar_brl(valor_num)
+        metade_fmt = formatar_brl(valor_num / 2.0)
+        bloco_valores = (
+            f"Pelos serviços descritos na Cláusula 1ª, o CONTRATANTE pagará ao CONTRATADO o valor "
+            f"total líquido de R$ {total_fmt}, a ser quitado da seguinte forma:\n"
+            f"• Sinal (50%): O valor de R$ {metade_fmt} no ato da assinatura deste instrumento, a título "
+            f"de início das operações e cobertura de custos mobilizados;\n"
+            f"• Saldo Remanescente (50%): O valor de R$ {metade_fmt} na data de conclusão dos trabalhos, "
+            f"previamente à entrega definitiva do Relatório Circunstanciado e das mídias coletadas."
+        )
+    else:
+        total_raw = dados["valor_total"] or "a combinar"
+        bloco_valores = (
+            f"Pelos serviços descritos na Cláusula 1ª, o CONTRATANTE pagará ao CONTRATADO o valor "
+            f"total líquido de R$ {total_raw}, a ser quitado da seguinte forma:\n"
+            f"• Sinal (50%): 50% do valor ajustado no ato da assinatura deste instrumento, a título de "
+            f"início das operações e cobertura de custos mobilizados;\n"
+            f"• Saldo Remanescente (50%): 50% restantes na data de conclusão dos trabalhos, previamente à "
+            f"entrega definitiva do Relatório Circunstanciado e das mídias coletadas."
+        )
+
+    clausulas = [
+        (
+            "CLÁUSULA 1ª - DO OBJETO DA PRESTAÇÃO DE SERVIÇOS",
+            f"O presente contrato tem por objeto a prestação de serviços técnicos de investigação particular "
+            f"e coleta lícita de dados e informações pelo CONTRATADO em favor do CONTRATANTE, "
+            f"consistindo especificamente em: {desc_modulo} (Módulo: {modulo_upper}), referente ao(à) "
+            f"investigado(a)/objeto: {alvo}.\n"
+            f"Parágrafo Único: A obrigação assumida pelo CONTRATADO é estritamente de meio, e não de "
+            f"resultado, comprometendo-se a empregar toda a diligência técnica, recursos operacionais e "
+            f"zelo profissional na busca dos fatos, sem garantir o desfecho específico desejado pelo CONTRATANTE."
+        ),
+        (
+            "CLÁUSULA 2ª - DO PRAZO DE EXECUÇÃO E ENTREGA",
+            f"Os serviços ora contratados serão executados no prazo estimado de {prazo}, contados a "
+            f"partir da confirmação do pagamento da primeira parcela (sinal) e do fornecimento das "
+            f"informações iniciais indispensáveis pelo CONTRATANTE.\n"
+            f"Parágrafo Único: Ao término das diligências, o CONTRATADO entregará ao CONTRATANTE um "
+            f"Relatório Circunstanciado e Factual contendo o registro objetivo das apurações realizadas, "
+            f"acompanhado dos respectivos anexos (registros fotográficos, vídeos ou documentos obtidos "
+            f"licitamente), conforme o art. 9º da Lei nº 13.432/2017."
+        ),
+        (
+            "CLÁUSULA 3ª - DOS HONORÁRIOS, FORMA DE PAGAMENTO E NOTA FISCAL",
+            f"{bloco_valores}\n"
+            f"Parágrafo Primeiro: Os pagamentos deverão ser efetuados via transferência bancária ou PIX "
+            f"para a chave 19989317739, servindo o comprovante bancário como recibo.\n"
+            f"Parágrafo Segundo: Como prestador autônomo regularmente inscrito no cadastro municipal, "
+            f"o CONTRATADO emitirá a respectiva Nota Fiscal de Serviços Eletrônica (NFS-e) referente aos "
+            f"honorários recebidos. Caso o CONTRATANTE seja Pessoa Jurídica sujeita a retenções tributárias "
+            f"na fonte (INSS, IRRF ou ISS), os respectivos encargos deverão ser acrescidos ou informados "
+            f"previamente para preservação do valor líquido ajustado.\n"
+            f"Parágrafo Terceiro: Eventuais despesas extraordinárias não previstas no escopo inicial "
+            f"(tais como viagens intermunicipais/interestaduais, pedágios de longa distância, hospedagens "
+            f"ou emissão de certidões cartorárias onerosas) somente serão realizadas mediante autorização "
+            f"prévia do CONTRATANTE e reembolsadas mediante apresentação de comprovantes."
+        ),
+        (
+            "CLÁUSULA 4ª - DA LEGALIDADE E LIMITES DA ATUAÇÃO",
+            "O CONTRATADO atuará estritamente dentro dos limites estabelecidos pela Constituição Federal, "
+            "pelo Código Penal e pela Lei nº 13.432/2017, sendo expressamente vedada a realização de "
+            "quaisquer atos ilícitos, tais como interceptação telefônica ou telemática clandestina, "
+            "invasão de domicílio, acesso não autorizado a sistemas informáticos privados, quebra de sigilo "
+            "bancário ou fiscal sem ordem judicial, ou qualquer violação à intimidade que configure ilícito penal.\n"
+            "Parágrafo Único: O CONTRATANTE declara expressamente possuir legítimo interesse jurídico, moral "
+            "ou patrimonial na contratação da investigação, responsabilizando-se civil e criminalmente pela "
+            "veracidade das informações fornecidas e pela destinação legal que vier a dar ao relatório e às "
+            "provas entregues pelo CONTRATADO."
+        ),
+        (
+            "CLÁUSULA 5ª - DO SIGILO ABSOLUTO E PROTEÇÃO DE DADOS (LGPD)",
+            "As partes obrigam-se a manter o mais absoluto sigilo e confidencialidade sobre a existência "
+            "deste contrato, a identidade dos envolvidos, os métodos empregados e todo o conteúdo apurado "
+            "durante a investigação, nos termos do art. 10, inciso I, da Lei nº 13.432/2017 e da Lei Geral "
+            "de Proteção de Dados Pessoais (Lei nº 13.709/2018 - LGPD).\n"
+            "Parágrafo Único: O dever de sigilo subsistirá mesmo após o encerramento ou rescisão deste "
+            "instrumento por prazo indeterminado, respondendo a parte infratora por perdas e danos "
+            "decorrentes de eventual vazamento ou divulgação não autorizada, ressalvadas as hipóteses de "
+            "requisição judicial ou exercício regular de direito em processo judicial ou administrativo."
+        ),
+        (
+            "CLÁUSULA 6ª - DA RESCISÃO CONTRATUAL",
+            "O presente contrato poderá ser rescindido por qualquer das partes mediante comunicação formal "
+            "por escrito (inclusive por e-mail ou aplicativo de mensagens registrado neste contrato):\n"
+            "• Por desistência do CONTRATANTE: Caso o CONTRATANTE desista da investigação após o início "
+            "dos trabalhos, o valor pago a título de sinal (50%) não será restituído, destinando-se à "
+            "remuneração das horas técnicas já empregadas, planejamento operacional e mobilização;\n"
+            "• Por impossibilidade superveniente ou caso fortuito: Caso a execução se torne inviável por "
+            "fato alheio à vontade das partes, o CONTRATADO prestará contas das diligências até então "
+            "realizadas e entregará relatório parcial correspondente ao período trabalhado."
+        ),
+        (
+            "CLÁUSULA 7ª - DO FORO",
+            f"Para dirimir quaisquer controvérsias oriundas deste contrato, as partes elegem o Foro da "
+            f"Comarca de {foro}, com renúncia expressa a qualquer outro, por mais privilegiado que seja. "
+            f"E, por estarem assim justas e contratadas, as partes assinam o presente instrumento na "
+            f"presença das testemunhas abaixo."
+        ),
+    ]
+
+    if dados["observacoes"]:
+        clausulas.append(("DISPOSIÇÕES COMPLEMENTARES", dados["observacoes"]))
+
+    return f"{qual_contratante}\n\n{qual_contratado}", clausulas
+
+
 @app.route("/", methods=["GET"])
 def raiz():
     modulo = request.args.get("modulo", "Trabalhista")
@@ -632,89 +849,123 @@ def tela_relatorios():
 @app.route("/gerar-contrato", methods=["POST"])
 def gerar_contrato():
     f = request.form
-    modulo = f.get("modulo", "Trabalhista")
-    razao_social = f.get("razao_social", "").strip()
-    cnpj_cpf = f.get("cnpj_cpf", "").strip()
-    logradouro = f.get("logradouro", "").strip()
-    bairro = f.get("bairro", "").strip()
-    cidade_uf = f.get("cidade_uf", "").strip()
-    cep = f.get("cep", "").strip()
-    telefone = f.get("telefone", "").strip()
-    email = f.get("email", "").strip()
-    inscricao_estadual = f.get("inscricao_estadual", "").strip()
-
-    rep_nome = f.get("rep_nome", "").strip()
-    rep_cargo = f.get("rep_cargo", "").strip()
-    rep_nacionalidade = f.get("rep_nacionalidade", "").strip()
-    rep_estado_civil = f.get("rep_estado_civil", "").strip()
-    rep_profissao = f.get("rep_profissao", "").strip()
-    rep_cpf = f.get("rep_cpf", "").strip()
-    rep_rg = f.get("rep_rg", "").strip()
-
-    alvo_bem = f.get("alvo_bem", "").strip()
-    valor_total = f.get("valor_total", "").strip()
-    prazo_dias = f.get("prazo_dias", "").strip()
-    foro = f.get("foro", "Piracicaba/SP").strip()
-    observacoes = f.get("observacoes_contrato", "").strip()
+    dados = {
+        "modulo": f.get("modulo", "Trabalhista"),
+        "razao_social": f.get("razao_social", "").strip(),
+        "cnpj_cpf": f.get("cnpj_cpf", "").strip(),
+        "inscricao_estadual": f.get("inscricao_estadual", "").strip(),
+        "logradouro": f.get("logradouro", "").strip(),
+        "bairro": f.get("bairro", "").strip(),
+        "cidade_uf": f.get("cidade_uf", "").strip(),
+        "cep": f.get("cep", "").strip(),
+        "telefone": f.get("telefone", "").strip(),
+        "email": f.get("email", "").strip(),
+        "rep_nome": f.get("rep_nome", "").strip(),
+        "rep_cargo": f.get("rep_cargo", "").strip(),
+        "rep_nacionalidade": f.get("rep_nacionalidade", "").strip(),
+        "rep_estado_civil": f.get("rep_estado_civil", "").strip(),
+        "rep_profissao": f.get("rep_profissao", "").strip(),
+        "rep_cpf": f.get("rep_cpf", "").strip(),
+        "rep_rg": f.get("rep_rg", "").strip(),
+        "alvo_bem": f.get("alvo_bem", "").strip(),
+        "valor_total": f.get("valor_total", "").strip(),
+        "prazo_dias": f.get("prazo_dias", "").strip(),
+        "foro": f.get("foro", "Piracicaba/SP").strip(),
+        "observacoes": f.get("observacoes_contrato", "").strip(),
+    }
 
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     largura, altura = A4
-    margem = 45
+    margem = 42
     util_w = largura - 2 * margem
 
     def nova_pag():
         c.showPage()
-        c.setFont("Helvetica", 10)
+        c.setFont("Helvetica", 9.5)
         return altura - margem
 
     y = altura - margem
-    c.setFont("Helvetica-Bold", 14)
-    c.drawString(margem, y, f"A.I.C - CONTRATO DE PRESTAÇÃO DE SERVIÇOS ({modulo.upper()})")
-    y -= 18
+    c.setFont("Helvetica-Bold", 11)
+    c.drawCentredString(largura / 2.0, y, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
+    y -= 13
     c.setFont("Helvetica", 9)
-    c.drawString(margem, y, f"Agência de Investigação Charlie | Data de emissão: {datetime.now().strftime('%d/%m/%Y')}")
+    c.drawCentredString(largura / 2.0, y, "(19) 99025-6320 | charlie.investigacaosp@gmail.com")
+    y -= 16
+    c.setFont("Helvetica-Bold", 11)
+    c.drawCentredString(largura / 2.0, y, "CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE INVESTIGAÇÃO PARTICULAR")
+    y -= 13
+    c.setFont("Helvetica", 8.5)
+    c.drawCentredString(
+        largura / 2.0,
+        y,
+        f"Instrumento Particular Regido pela Lei Federal nº 13.432/2017 e Código Civil Brasileiro | Módulo: {dados['modulo'].upper()}",
+    )
+    y -= 18
+
+    c.setFont("Helvetica-Bold", 9.5)
+    c.drawCentredString(largura / 2.0, y, "QUALIFICAÇÃO DAS PARTES CONTRATANTES")
+    y -= 14
+
+    qual_texto, clausulas = montar_qualificacao_e_clausulas(dados)
+    y = desenhar_texto_quebrado(c, qual_texto, margem, y, util_w, 12.5, "Helvetica", 9, margem, nova_pag)
+    y -= 8
+
+    for titulo_clausula, texto_clausula in clausulas:
+        if y < margem + 32:
+            y = nova_pag()
+        c.setFont("Helvetica-Bold", 9.5)
+        c.setFillColor(colors.HexColor("#0f172a"))
+        c.drawString(margem, y, titulo_clausula)
+        y -= 13
+        c.setFillColor(colors.black)
+        y = desenhar_texto_quebrado(c, texto_clausula, margem, y, util_w, 12.5, "Helvetica", 9, margem, nova_pag)
+        y -= 7
+
+    if y < margem + 125:
+        y = nova_pag()
+    y -= 8
+    agora = datetime.now()
+    cidade_local = re.split(r"[/\-]", dados["foro"] or "Piracicaba")[0].strip()
+    c.setFont("Helvetica", 9)
+    c.drawCentredString(largura / 2.0, y, f"{cidade_local}, {data_extenso_br(agora)}.")
+    y -= 34
+
+    larg_col = (util_w - 24) / 2.0
+    x_esq = margem
+    x_dir = margem + larg_col + 24
+
+    c.line(x_esq, y, x_esq + larg_col, y)
+    c.line(x_dir, y, x_dir + larg_col, y)
+    y -= 12
+
+    c.setFont("Helvetica-Bold", 8.5)
+    c.drawString(x_esq, y, f"CONTRATANTE - {(dados['razao_social'] or 'CONTRATANTE')[:36]}")
+    c.drawString(x_dir, y, "CONTRATADO - DETETIVE PARTICULAR")
+    y -= 11
+
+    c.setFont("Helvetica", 8.5)
+    c.drawString(x_esq, y, f"CNPJ/CPF: {dados['cnpj_cpf'] or '-'}")
+    c.drawString(x_dir, y, "Robert Moisés Eduardo da Silva | CPF: 333.356.558-77")
+    y -= 11
+
+    rep_resumo = f"Rep. Legal: {dados['rep_nome']}" + (f" (CPF: {dados['rep_cpf']})" if dados["rep_cpf"] else "")
+    c.drawString(x_esq, y, rep_resumo[:52])
+    c.drawString(x_dir, y, "A.I.C - Agência de Investigação Charlie (IM: 687906)")
     y -= 24
 
-    secoes = [
-        (
-            "1. QUALIFICAÇÃO DO CONTRATANTE",
-            f"Razão Social / Nome: {razao_social or '-'}\n"
-            f"CNPJ / CPF: {cnpj_cpf or '-'} | Inscrição Estadual: {inscricao_estadual or '-'}\n"
-            f"Endereço: {logradouro or '-'} - Bairro: {bairro or '-'}\n"
-            f"Cidade/UF: {cidade_uf or '-'} | CEP: {cep or '-'}\n"
-            f"Telefone/WhatsApp: {telefone or '-'} | E-mail: {email or '-'}",
-        ),
-        (
-            "REPRESENTANTE LEGAL",
-            f"Nome: {rep_nome or '-'} | Cargo/Função: {rep_cargo or '-'}\n"
-            f"Nacionalidade: {rep_nacionalidade or '-'} | Estado Civil: {rep_estado_civil or '-'} | Profissão: {rep_profissao or '-'}\n"
-            f"CPF: {rep_cpf or '-'} | RG: {rep_rg or '-'}",
-        ),
-        (
-            "2. OBJETO, PRAZO, HONORÁRIOS E FORO",
-            f"Investigado(s) / Objeto / Bem: {alvo_bem or '-'}\n"
-            f"Valor Total Líquido (R$): {valor_total or '-'} | Prazo: {prazo_dias or '-'}\n"
-            f"Foro: {foro or 'Piracicaba/SP'}",
-        ),
-    ]
-    if observacoes:
-        secoes.append(("CLÁUSULAS E OBSERVAÇÕES ADICIONAIS", observacoes))
-
-    for titulo_sec, corpo_sec in secoes:
-        if y < margem + 40:
-            y = nova_pag()
-        c.setFont("Helvetica-Bold", 10)
-        c.setFillColor(colors.HexColor("#0f172a"))
-        c.drawString(margem, y, titulo_sec)
-        y -= 15
-        c.setFillColor(colors.black)
-        y = desenhar_texto_quebrado(c, corpo_sec, margem, y, util_w, 14, "Helvetica", 10, margem, nova_pag)
-        y -= 12
+    if y < margem + 45:
+        y = nova_pag()
+    c.setFont("Helvetica", 8.5)
+    c.drawString(x_esq, y, "Testemunha 1: ___________________________")
+    c.drawString(x_dir, y, "Testemunha 2: ___________________________")
+    y -= 12
+    c.drawString(x_esq, y, "Nome: ___________________ CPF: __________")
+    c.drawString(x_dir, y, "Nome: ___________________ CPF: __________")
 
     c.save()
     buffer.seek(0)
-    nome_arq = limpar_nome_arquivo("contrato", razao_social or alvo_bem)
+    nome_arq = limpar_nome_arquivo("Contrato_AIC", dados["razao_social"] or dados["alvo_bem"])
     return send_file(buffer, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
 
 
@@ -762,7 +1013,6 @@ def gerar_relatorio():
     y -= 16
     y = desenhar_texto_quebrado(c, relato, margem, y, util_w, 14, "Helvetica", 10, margem, nova_pag)
 
-    # Pranchas de evidências fotográficas: 2 fotos do mesmo tamanho por folha
     if fotos_preparadas:
         slot_w = util_w
         img_max_h = 235
@@ -792,7 +1042,7 @@ def gerar_relatorio():
 
     c.save()
     buffer.seek(0)
-    nome_arq = limpar_nome_arquivo("relatorio", alvo_objeto or contratante)
+    nome_arq = limpar_nome_arquivo("Relatorio_AIC", alvo_objeto or contratante)
     return send_file(buffer, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
 
 
