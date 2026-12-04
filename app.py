@@ -3,7 +3,7 @@ import os
 import re
 from datetime import datetime
 from flask import Flask, request, send_file, render_template_string
-from PIL import Image as PILImage
+from PIL import Image as PILImage, ImageOps
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
@@ -503,7 +503,7 @@ FORM_RELATORIOS = """
         </div>
         <div>
           <label for="data_hora_${indiceFoto}">Data / Hora (opcional)</label>
-          <input id="data_hora_${indiceFoto}" type="text" name="data_hora_${indiceFoto}" placeholder="Ex.: 24/11/2026 14:20">
+          <input id="data_hora_${indiceFoto}" type="text" name="data_hora_${indiceFoto}" placeholder="Ex.: 04/12/2026 14:20">
         </div>
       </div>
     `;
@@ -631,15 +631,21 @@ def preparar_imagem_pdf(file_storage) -> tuple[ImageReader, int, int] | None:
     dados = file_storage.read()
     if not dados:
         return None
-    img = PILImage.open(io.BytesIO(dados))
-    if img.mode != "RGB":
-        img = img.convert("RGB")
-    img.thumbnail((1400, 1400))
-    out = io.BytesIO()
-    img.save(out, format="JPEG", quality=85)
-    out.seek(0)
-    larg, alt = img.size
-    return ImageReader(out), larg, alt
+    try:
+        img = PILImage.open(io.BytesIO(dados))
+        img = ImageOps.exif_transpose(img)
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        img.thumbnail((1200, 1200))
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=82)
+        out.seek(0)
+        larg, alt = img.size
+        if larg <= 0 or alt <= 0:
+            return None
+        return ImageReader(out), larg, alt
+    except Exception:
+        return None
 
 
 def extrair_fotos_do_request(files, form) -> list[tuple[int, str, ImageReader, int, int]]:
