@@ -77,7 +77,7 @@ HTML_BASE = """
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>A.I.C // Sistema de Contratos e Relatórios - v5.3</title>
+  <title>A.I.C // Sistema de Contratos e Relatórios - ABNT</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -606,25 +606,30 @@ def limpar_nome_arquivo(prefixo: str, identificador: str) -> str:
     return f"{prefixo}_{base}.pdf"
 
 
-def desenhar_texto_quebrado(
+def desenhar_texto_abnt(
     c: canvas.Canvas,
     texto: str,
-    x: float,
+    x_margem: float,
     y: float,
     largura_max: float,
-    altura_linha: float,
+    altura_linha: float = 18.0,
     fonte: str = "Helvetica",
-    tamanho: int = 10,
-    margem_inferior: float = 55,
+    tamanho: int = 12,
+    recuo_primeira_linha: float = 35.4,
+    margem_inferior: float = 57.0,
     on_nova_pagina=None,
 ) -> float:
     c.setFont(fonte, tamanho)
     for paragrafo in (texto or "").splitlines() or [""]:
         palavras = paragrafo.split(" ")
         linha_atual = ""
+        primeira_linha = True
+
         for palavra in palavras:
+            x_linha = x_margem + (recuo_primeira_linha if primeira_linha else 0.0)
+            w_linha = largura_max - (recuo_primeira_linha if primeira_linha else 0.0)
             teste = f"{linha_atual} {palavra}".strip()
-            if c.stringWidth(teste, fonte, tamanho) <= largura_max:
+            if c.stringWidth(teste, fonte, tamanho) <= w_linha:
                 linha_atual = teste
             else:
                 if y < margem_inferior:
@@ -634,9 +639,12 @@ def desenhar_texto_quebrado(
                         c.showPage()
                         y = A4[1] - margem_inferior
                     c.setFont(fonte, tamanho)
-                c.drawString(x, y, linha_atual)
+                x_draw = x_margem + (recuo_primeira_linha if primeira_linha else 0.0)
+                c.drawString(x_draw, y, linha_atual)
                 y -= altura_linha
+                primeira_linha = False
                 linha_atual = palavra
+
         if y < margem_inferior:
             if on_nova_pagina:
                 y = on_nova_pagina()
@@ -644,8 +652,11 @@ def desenhar_texto_quebrado(
                 c.showPage()
                 y = A4[1] - margem_inferior
             c.setFont(fonte, tamanho)
-        c.drawString(x, y, linha_atual)
+
+        x_draw = x_margem + (recuo_primeira_linha if primeira_linha else 0.0)
+        c.drawString(x_draw, y, linha_atual)
         y -= altura_linha
+
     return y
 
 
@@ -670,7 +681,7 @@ def preparar_imagem_bytes(dados: bytes) -> tuple[ImageReader, int, int] | None:
         return None
 
 
-def extrair_fotos_do_request(files, form) -> list[tuple[str, ImageReader, int, int]]:
+def extrair_fotos_do_request(files, form) -> list[tuple[str, str, ImageReader, int, int]]:
     itens_brutos: list[tuple[int, str, bytes]] = []
     ordem_extra = 10000
 
@@ -701,9 +712,13 @@ def extrair_fotos_do_request(files, form) -> list[tuple[str, ImageReader, int, i
         img_info = preparar_imagem_bytes(dados)
         if img_info is not None:
             reader, w_px, h_px = img_info
-            codigo_reg = f"REGISTRO FOTOGRÁFICO {folha_atual}.{pos_na_folha}"
-            titulo_foto = f"{codigo_reg} — {legenda}" if legenda else codigo_reg
-            resultado.append((titulo_foto, reader, w_px, h_px))
+            identificacao = f"Registro Fotográfico {folha_atual}.{pos_na_folha}"
+            fonte_legenda = (
+                f"Fonte: Acervo técnico A.I.C — {legenda}"
+                if legenda
+                else "Fonte: Acervo técnico A.I.C (diligência em via/local público)"
+            )
+            resultado.append((identificacao, fonte_legenda, reader, w_px, h_px))
             if pos_na_folha == 1:
                 pos_na_folha = 2
             else:
@@ -930,89 +945,92 @@ def gerar_contrato():
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     largura, altura = A4
-    margem = 42
-    util_w = largura - 2 * margem
+    m_esq = 85.0
+    m_dir = 57.0
+    m_sup = 85.0
+    m_inf = 57.0
+    util_w = largura - m_esq - m_dir
 
     def nova_pag():
         c.showPage()
-        c.setFont("Helvetica", 9.5)
-        return altura - margem
+        c.setFont("Helvetica", 12)
+        return altura - m_sup
 
-    y = altura - margem
-    c.setFont("Helvetica-Bold", 11)
+    y = altura - m_sup
+    c.setFont("Helvetica-Bold", 12)
     c.drawCentredString(largura / 2.0, y, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
-    y -= 13
-    c.setFont("Helvetica", 9)
+    y -= 15
+    c.setFont("Helvetica", 10)
     c.drawCentredString(largura / 2.0, y, "(19) 99025-6320 | charlie.investigacaosp@gmail.com")
-    y -= 16
-    c.setFont("Helvetica-Bold", 11)
+    y -= 18
+    c.setFont("Helvetica-Bold", 12)
     c.drawCentredString(largura / 2.0, y, "CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE INVESTIGAÇÃO PARTICULAR")
-    y -= 13
-    c.setFont("Helvetica", 8.5)
+    y -= 15
+    c.setFont("Helvetica", 10)
     c.drawCentredString(
         largura / 2.0,
         y,
-        f"Instrumento Particular Regido pela Lei Federal nº 13.432/2017 e Código Civil Brasileiro | Módulo: {dados['modulo'].upper()}",
+        f"Lei Federal nº 13.432/2017 e Código Civil | Módulo: {dados['modulo'].upper()}",
     )
+    y -= 22
+
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(m_esq, y, "QUALIFICAÇÃO DAS PARTES CONTRATANTES")
     y -= 18
 
-    c.setFont("Helvetica-Bold", 9.5)
-    c.drawCentredString(largura / 2.0, y, "QUALIFICAÇÃO DAS PARTES CONTRATANTES")
-    y -= 14
-
     qual_texto, clausulas = montar_qualificacao_e_clausulas(dados)
-    y = desenhar_texto_quebrado(c, qual_texto, margem, y, util_w, 12.5, "Helvetica", 9, margem, nova_pag)
-    y -= 8
+    y = desenhar_texto_abnt(c, qual_texto, m_esq, y, util_w, 18.0, "Helvetica", 12, 35.4, m_inf, nova_pag)
+    y -= 10
 
     for titulo_clausula, texto_clausula in clausulas:
-        if y < margem + 32:
+        if y < m_inf + 36:
             y = nova_pag()
-        c.setFont("Helvetica-Bold", 9.5)
+        c.setFont("Helvetica-Bold", 12)
         c.setFillColor(colors.HexColor("#0f172a"))
-        c.drawString(margem, y, titulo_clausula)
-        y -= 13
+        c.drawString(m_esq, y, titulo_clausula)
+        y -= 18
         c.setFillColor(colors.black)
-        y = desenhar_texto_quebrado(c, texto_clausula, margem, y, util_w, 12.5, "Helvetica", 9, margem, nova_pag)
-        y -= 7
+        y = desenhar_texto_abnt(c, texto_clausula, m_esq, y, util_w, 18.0, "Helvetica", 12, 35.4, m_inf, nova_pag)
+        y -= 8
 
-    if y < margem + 125:
+    if y < m_inf + 130:
         y = nova_pag()
-    y -= 8
+    y -= 10
     agora = datetime.now()
     cidade_local = re.split(r"[/\-]", dados["foro"] or "Piracicaba")[0].strip()
-    c.setFont("Helvetica", 9)
+    c.setFont("Helvetica", 12)
     c.drawCentredString(largura / 2.0, y, f"{cidade_local}, {data_extenso_br(agora)}.")
-    y -= 34
+    y -= 42
 
     larg_col = (util_w - 24) / 2.0
-    x_esq = margem
-    x_dir = margem + larg_col + 24
+    x_esq = m_esq
+    x_dir = m_esq + larg_col + 24
 
     c.line(x_esq, y, x_esq + larg_col, y)
     c.line(x_dir, y, x_dir + larg_col, y)
-    y -= 12
+    y -= 14
 
-    c.setFont("Helvetica-Bold", 8.5)
-    c.drawString(x_esq, y, f"CONTRATANTE - {(dados['razao_social'] or 'CONTRATANTE')[:36]}")
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(x_esq, y, f"CONTRATANTE - {(dados['razao_social'] or 'CONTRATANTE')[:34]}")
     c.drawString(x_dir, y, "CONTRATADO - DETETIVE PARTICULAR")
-    y -= 11
+    y -= 13
 
-    c.setFont("Helvetica", 8.5)
+    c.setFont("Helvetica", 10)
     c.drawString(x_esq, y, f"CNPJ/CPF: {dados['cnpj_cpf'] or '-'}")
     c.drawString(x_dir, y, "Robert Moisés Eduardo da Silva | CPF: 333.356.558-77")
-    y -= 11
+    y -= 13
 
     rep_resumo = f"Rep. Legal: {dados['rep_nome']}" + (f" (CPF: {dados['rep_cpf']})" if dados["rep_cpf"] else "")
-    c.drawString(x_esq, y, rep_resumo[:52])
+    c.drawString(x_esq, y, rep_resumo[:48])
     c.drawString(x_dir, y, "A.I.C - Agência de Investigação Charlie (IM: 687906)")
-    y -= 24
+    y -= 28
 
-    if y < margem + 45:
+    if y < m_inf + 50:
         y = nova_pag()
-    c.setFont("Helvetica", 8.5)
+    c.setFont("Helvetica", 10)
     c.drawString(x_esq, y, "Testemunha 1: ___________________________")
     c.drawString(x_dir, y, "Testemunha 2: ___________________________")
-    y -= 12
+    y -= 14
     c.drawString(x_esq, y, "Nome: ___________________ CPF: __________")
     c.drawString(x_dir, y, "Nome: ___________________ CPF: __________")
 
@@ -1044,115 +1062,120 @@ def gerar_relatorio():
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     largura, altura = A4
-    margem = 42
-    util_w = largura - 2 * margem
 
-    def desenhar_cabecalho_e_rodape(num_pag_atual: int):
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(margem, altura - 28, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
-        c.setFont("Helvetica-Bold", 8.5)
-        c.drawRightString(largura - margem, altura - 28, f"PROTOCOLO: {protocolo}")
-        c.setFont("Helvetica", 8)
-        c.drawString(margem, altura - 40, "Investigação Particular Profissional | Tel: (19) 99025-6320 | E-mail: charlie.investigacaosp@gmail.com")
-        c.line(margem, altura - 46, largura - margem, altura - 46)
+    # Margens ABNT (NBR 14724): superior e esquerda 3 cm (85 pt), inferior e direita 2 cm (57 pt)
+    m_esq = 85.0
+    m_dir = 57.0
+    m_sup = 85.0
+    m_inf = 57.0
+    util_w = largura - m_esq - m_dir
 
-        c.line(margem, 34, largura - margem, 34)
-        c.setFont("Helvetica", 7.5)
-        c.drawString(margem, 22, "A.I.C - Agência de Investigação Charlie | Base Legal: Lei nº 13.432/2017 e LGPD (Lei nº 13.709/2018) | Sigilo Profissional")
-        c.drawRightString(largura - margem, 22, f"Página {num_pag_atual}")
+    def desenhar_cabecalho_e_rodape_abnt(num_pag_atual: int):
+        c.setFont("Helvetica", 10)
+        c.drawString(m_esq, altura - 34, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
+        c.drawRightString(largura - m_dir, altura - 34, f"Protocolo: {protocolo}")
+        c.setFont("Helvetica", 10)
+        c.drawString(m_esq, altura - 47, "Tel.: (19) 99025-6320 | E-mail: charlie.investigacaosp@gmail.com")
+        c.line(m_esq, altura - 53, largura - m_dir, altura - 53)
+
+        c.line(m_esq, 38, largura - m_dir, 38)
+        c.setFont("Helvetica", 10)
+        c.drawString(m_esq, 24, "Lei nº 13.432/2017 | LGPD (Lei nº 13.709/2018)")
+        c.drawRightString(largura - m_dir, 24, str(num_pag_atual))
 
     pag_num = 1
-    desenhar_cabecalho_e_rodape(pag_num)
+    desenhar_cabecalho_e_rodape_abnt(pag_num)
 
     def nova_pag():
         nonlocal pag_num
         c.showPage()
         pag_num += 1
-        desenhar_cabecalho_e_rodape(pag_num)
-        return altura - 62
+        desenhar_cabecalho_e_rodape_abnt(pag_num)
+        return altura - m_sup
 
-    y = altura - 62
+    y = altura - m_sup
     c.setFont("Helvetica-Bold", 12)
     c.drawCentredString(largura / 2.0, y, "RELATÓRIO CIRCUNSTANCIADO DE INVESTIGAÇÃO PARTICULAR")
-    y -= 14
-    c.setFont("Helvetica", 8.5)
+    y -= 18
+    c.setFont("Helvetica", 10)
     c.drawCentredString(
         largura / 2.0,
         y,
-        f"Instrumento Técnico Informativo nos termos do art. 9º da Lei Federal nº 13.432/2017 | Natureza: {modulo.upper()} | Protocolo: {protocolo}",
+        f"Instrumento técnico informativo — Art. 9º da Lei nº 13.432/2017 | Natureza: {modulo.upper()}",
     )
-    y -= 20
+    y -= 24
 
-    # 1. Ficha Técnica
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(margem, y, "1 FICHA TÉCNICA E QUALIFICAÇÃO DA DEMANDA")
-    y -= 15
+    # 1 FICHA TÉCNICA E QUALIFICAÇÃO DA DEMANDA (NBR 6024)
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(m_esq, y, "1 FICHA TÉCNICA E QUALIFICAÇÃO DA DEMANDA")
+    y -= 18
 
     ficha_linhas = (
-        f"CONTRATANTE: {contratante} (CPF/CNPJ: {doc_contratante})\n"
-        f"REPRESENTANTE LEGAL: {rep_legal}\n"
-        f"ALVO/OBJETO: {alvo_objeto}\n"
-        f"PERÍODO APURADO: {periodo}\n"
-        f"DETETIVE RESPONSÁVEL: Robert Moisés Eduardo da Silva - CPF: 333.356.558-77 | Inscrição Municipal: 687906"
+        f"Contratante: {contratante} (CPF/CNPJ: {doc_contratante})\n"
+        f"Representante legal: {rep_legal}\n"
+        f"Alvo/objeto: {alvo_objeto}\n"
+        f"Período apurado: {periodo}\n"
+        f"Detetive responsável: Robert Moisés Eduardo da Silva — CPF: 333.356.558-77 | Inscrição Municipal: 687906"
     )
-    y = desenhar_texto_quebrado(c, ficha_linhas, margem, y, util_w, 13, "Helvetica", 9.5, 55, nova_pag)
-    y -= 10
+    y = desenhar_texto_abnt(c, ficha_linhas, m_esq, y, util_w, 16.0, "Helvetica", 12, 0.0, m_inf, nova_pag)
+    y -= 12
 
-    # 2. Inventário de Evidências Fotográficas
-    if y < 95:
+    # 2 INVENTÁRIO E DISTRIBUIÇÃO DAS EVIDÊNCIAS FOTOGRÁFICAS
+    if y < m_inf + 70:
         y = nova_pag()
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(margem, y, "2 INVENTÁRIO E DISTRIBUIÇÃO DAS EVIDÊNCIAS FOTOGRÁFICAS")
-    y -= 15
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(m_esq, y, "2 INVENTÁRIO E DISTRIBUIÇÃO DAS EVIDÊNCIAS FOTOGRÁFICAS")
+    y -= 18
     inv_texto = (
-        f"TOTAL DE FOTOS ANEXADAS: {total_fotos} registro(s) fotográfico(s) | "
-        f"FOLHAS DE EVIDÊNCIAS: {total_folhas} folha(s) (até 2 fotos por folha)"
+        f"Total de fotos anexadas: {total_fotos} registro(s) fotográfico(s). "
+        f"Folhas de evidências: {total_folhas} folha(s) (até 2 fotos por folha, dimensão padronizada)."
     )
-    y = desenhar_texto_quebrado(c, inv_texto, margem, y, util_w, 13, "Helvetica", 9.5, 55, nova_pag)
-    y -= 10
+    y = desenhar_texto_abnt(c, inv_texto, m_esq, y, util_w, 18.0, "Helvetica", 12, 35.4, m_inf, nova_pag)
+    y -= 12
 
-    # 3. Relato Circunstanciado e Factual
-    if y < 85:
+    # 3 RELATO CIRCUNSTANCIADO E FACTUAL DOS FATOS APURADOS
+    if y < m_inf + 70:
         y = nova_pag()
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(margem, y, "3 RELATO CIRCUNSTANCIADO E FACTUAL DOS FATOS APURADOS")
-    y -= 15
-    y = desenhar_texto_quebrado(c, relato, margem, y, util_w, 13.5, "Helvetica", 9.5, 55, nova_pag)
-    y -= 10
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(m_esq, y, "3 RELATO CIRCUNSTANCIADO E FACTUAL DOS FATOS APURADOS")
+    y -= 18
+    y = desenhar_texto_abnt(c, relato, m_esq, y, util_w, 18.0, "Helvetica", 12, 35.4, m_inf, nova_pag)
+    y -= 12
 
-    # 4. Metodologia, Licitude e Cadeia de Custódia
-    if y < 85:
+    # 4 METODOLOGIA, LICITUDE E CADEIA DE CUSTÓDIA
+    if y < m_inf + 70:
         y = nova_pag()
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(margem, y, "4 METODOLOGIA, LICITUDE E CADEIA DE CUSTÓDIA")
-    y -= 15
-    y = desenhar_texto_quebrado(c, TEXTO_METODOLOGIA_PADRAO, margem, y, util_w, 13, "Helvetica", 9, 55, nova_pag)
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(m_esq, y, "4 METODOLOGIA, LICITUDE E CADEIA DE CUSTÓDIA")
+    y -= 18
+    y = desenhar_texto_abnt(c, TEXTO_METODOLOGIA_PADRAO, m_esq, y, util_w, 18.0, "Helvetica", 12, 35.4, m_inf, nova_pag)
 
-    # 5. Pranchas de Evidências Fotográficas (2 slots de dimensão padrão por folha)
+    # 5 PRANCHAS DE EVIDÊNCIAS FOTOGRÁFICAS (2 slots padrão por folha, ABNT)
     if fotos_preparadas:
         slot_w = util_w
-        slot_h = 242.0
-        espaco_legenda = 16.0
+        slot_h = 212.0
+        espaco_titulo = 14.0
+        espaco_fonte = 13.0
         espaco_entre_slots = 16.0
         folha_idx = 0
 
         for idx in range(0, len(fotos_preparadas), 2):
             folha_idx += 1
             y_topo = nova_pag()
-            c.setFont("Helvetica-Bold", 10.5)
-            c.drawString(margem, y_topo, f"5 PRANCHA DE EVIDÊNCIAS FOTOGRÁFICAS - FOLHA {folha_idx}")
+            c.setFont("Helvetica-Bold", 12)
+            c.drawString(m_esq, y_topo, f"5 PRANCHA DE EVIDÊNCIAS FOTOGRÁFICAS — FOLHA {folha_idx}")
             y_cursor = y_topo - 20
 
             par = fotos_preparadas[idx : idx + 2]
-            for titulo_foto, reader, w_px, h_px in par:
-                c.setFont("Helvetica-Bold", 9)
-                c.drawString(margem, y_cursor, titulo_foto[:110])
-                y_box_top = y_cursor - espaco_legenda
+            for identificacao, fonte_legenda, reader, w_px, h_px in par:
+                c.setFont("Helvetica-Bold", 10)
+                c.drawString(m_esq, y_cursor, identificacao[:100])
+                y_box_top = y_cursor - espaco_titulo
                 y_box_bottom = y_box_top - slot_h
 
-                c.setStrokeColor(colors.HexColor("#cbd5e1"))
-                c.setLineWidth(0.6)
-                c.rect(margem, y_box_bottom, slot_w, slot_h, stroke=1, fill=0)
+                c.setStrokeColor(colors.HexColor("#94a3b8"))
+                c.setLineWidth(0.75)
+                c.rect(m_esq, y_box_bottom, slot_w, slot_h, stroke=1, fill=0)
 
                 pad = 4.0
                 max_w = slot_w - 2 * pad
@@ -1160,39 +1183,43 @@ def gerar_relatorio():
                 escala = min(max_w / float(w_px), max_h / float(h_px))
                 draw_w = w_px * escala
                 draw_h = h_px * escala
-                x_img = margem + (slot_w - draw_w) / 2.0
+                x_img = m_esq + (slot_w - draw_w) / 2.0
                 y_img = y_box_bottom + (slot_h - draw_h) / 2.0
 
                 c.drawImage(reader, x_img, y_img, width=draw_w, height=draw_h)
-                y_cursor = y_box_bottom - espaco_entre_slots
 
-    # Página própria de encerramento e assinatura do detetive responsável
+                y_fonte = y_box_bottom - espaco_fonte
+                c.setFont("Helvetica", 10)
+                c.drawString(m_esq, y_fonte, fonte_legenda[:105])
+
+                y_cursor = y_fonte - espaco_entre_slots
+
+    # 6 ENCERRAMENTO E RESPONSABILIDADE TÉCNICA (página própria)
     y = nova_pag()
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(m_esq, y, "6 ENCERRAMENTO E RESPONSABILIDADE TÉCNICA")
     y -= 24
-    c.setFont("Helvetica-Bold", 11)
-    c.drawCentredString(largura / 2.0, y, "ENCERRAMENTO E RESPONSABILIDADE TÉCNICA")
-    y -= 28
 
     encerramento = (
         "Nada mais havendo a consignar, encerra-se o presente Relatório Circunstanciado, "
         "devidamente assinado pelo profissional responsável para que produza seus efeitos legais e probatórios."
     )
-    y = desenhar_texto_quebrado(c, encerramento, margem, y, util_w, 14, "Helvetica", 10, 55, nova_pag)
-    y -= 18
-    c.setFont("Helvetica", 10)
+    y = desenhar_texto_abnt(c, encerramento, m_esq, y, util_w, 18.0, "Helvetica", 12, 35.4, m_inf, nova_pag)
+    y -= 22
+    c.setFont("Helvetica", 12)
     c.drawCentredString(largura / 2.0, y, f"Piracicaba - SP, {data_extenso_br(agora)}.")
-    y -= 56
+    y -= 64
 
     larg_ass = 280
     x_ass = (largura - larg_ass) / 2.0
     c.line(x_ass, y, x_ass + larg_ass, y)
-    y -= 14
-    c.setFont("Helvetica-Bold", 10)
+    y -= 15
+    c.setFont("Helvetica-Bold", 12)
     c.drawCentredString(largura / 2.0, y, "Robert Moisés Eduardo da Silva")
+    y -= 14
+    c.setFont("Helvetica", 10)
+    c.drawCentredString(largura / 2.0, y, "Detetive Particular Responsável — Lei nº 13.432/2017")
     y -= 13
-    c.setFont("Helvetica", 9)
-    c.drawCentredString(largura / 2.0, y, "Detetive Particular Responsável | Lei nº 13.432/2017")
-    y -= 12
     c.drawCentredString(largura / 2.0, y, "A.I.C - Agência de Investigação Charlie | CPF: 333.356.558-77 | IM: 687906")
 
     c.save()
