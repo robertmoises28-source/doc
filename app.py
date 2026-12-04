@@ -1169,15 +1169,16 @@ def renderizar_pdf_relatorio(
         c.drawRightString(largura - m_dir, 22, f"Página {pag_atual} de {tot_lbl}")
         c.setFillColor(colors.black)
 
-    def desenhar_barra_secao(y_pos: float, titulo_sec: str) -> float:
-        alt_barra = 18.0
+    # Título de seção limpo (sem faixa preta), com linha fina inferior
+    def desenhar_titulo_secao(y_pos: float, titulo_sec: str) -> float:
         c.setFillColor(COR_PRIMARIA)
-        c.rect(m_esq, y_pos - alt_barra + 4, util_w, alt_barra, stroke=0, fill=1)
-        c.setFillColor(colors.white)
-        c.setFont("Helvetica-Bold", 9.5)
-        c.drawString(m_esq + 8, y_pos - 9, titulo_sec)
+        c.setFont("Helvetica-Bold", 10.0)
+        c.drawString(m_esq, y_pos - 8, titulo_sec)
+        c.setStrokeColor(COR_BORDA)
+        c.setLineWidth(0.8)
+        c.line(m_esq, y_pos - 13, largura - m_dir, y_pos - 13)
         c.setFillColor(colors.black)
-        return y_pos - alt_barra - 6
+        return y_pos - 22
 
     pag_num = 1
     desenhar_cabecalho_rodape(pag_num)
@@ -1212,7 +1213,7 @@ def renderizar_pdf_relatorio(
     )
     y -= 18
 
-    y = desenhar_barra_secao(y, "1 FICHA TÉCNICA E QUALIFICAÇÃO DA DEMANDA")
+    y = desenhar_titulo_secao(y, "1 FICHA TÉCNICA E QUALIFICAÇÃO DA DEMANDA")
     linhas_ficha = [
         ("CONTRATANTE:", f"{contratante} (CPF/CNPJ: {doc_contratante})"),
         ("REPRESENTANTE LEGAL:", rep_legal),
@@ -1255,7 +1256,7 @@ def renderizar_pdf_relatorio(
 
     if y < m_inf + 70:
         y = nova_pag()
-    y = desenhar_barra_secao(y, "2 INVENTÁRIO E DISTRIBUIÇÃO DAS EVIDÊNCIAS FOTOGRÁFICAS")
+    y = desenhar_titulo_secao(y, "2 INVENTÁRIO E DISTRIBUIÇÃO DAS EVIDÊNCIAS FOTOGRÁFICAS")
 
     if total_folhas > 0:
         pag_ini_ev = 2
@@ -1304,21 +1305,21 @@ def renderizar_pdf_relatorio(
 
     if y < m_inf + 75:
         y = nova_pag()
-    y = desenhar_barra_secao(y, "3 RELATO CIRCUNSTANCIADO E FACTUAL DOS FATOS APURADOS")
+    y = desenhar_titulo_secao(y, "3 RELATO CIRCUNSTANCIADO E FACTUAL DOS FATOS APURADOS")
     y = desenhar_paragrafos_recuados(c, relato, m_esq, y, util_w, 14.5, "Helvetica", 10.0, 28.0, m_inf, nova_pag)
     y -= 10.0
 
     if y < m_inf + 75:
         y = nova_pag()
-    y = desenhar_barra_secao(y, "4 METODOLOGIA, LICITUDE E CADEIA DE CUSTÓDIA")
+    y = desenhar_titulo_secao(y, "4 METODOLOGIA, LICITUDE E CADEIA DE CUSTÓDIA")
     y = desenhar_paragrafos_recuados(
         c, TEXTO_METODOLOGIA_PADRAO, m_esq, y, util_w, 14.5, "Helvetica", 10.0, 28.0, m_inf, nova_pag
     )
 
-    # 5 PRANCHAS DE EVIDÊNCIAS FOTOGRÁFICAS (2 fotos uma embaixo da outra por folha)
+    # 5 PRANCHAS DE EVIDÊNCIAS FOTOGRÁFICAS (2 fotos uma embaixo da outra por folha, sem faixas pretas)
     if fotos_preparadas:
         slot_w = util_w
-        alt_barra_foto = 17.0
+        alt_barra_foto = 16.0
         alt_caixa_img = 212.0
         alt_caixa_leg = 40.0
         espaco_entre_fotos = 12.0
@@ -1327,7 +1328,7 @@ def renderizar_pdf_relatorio(
         for idx in range(0, len(fotos_preparadas), 2):
             folha_idx += 1
             y_topo = nova_pag()
-            y_cursor = desenhar_barra_secao(
+            y_cursor = desenhar_titulo_secao(
                 y_topo,
                 f"5 PRANCHA DE EVIDÊNCIAS FOTOGRÁFICAS - FOLHA {folha_idx} (PÁGINA {pag_num})",
             )
@@ -1335,13 +1336,15 @@ def renderizar_pdf_relatorio(
 
             par = fotos_preparadas[idx : idx + 2]
             for titulo_reg, legenda, reader, w_px, h_px in par:
-                # Barra superior escura da foto
+                # Cabeçalho limpo de cada foto (sem faixa escura)
                 y_bar_b = y_cursor - alt_barra_foto
+                c.setFillColor(COR_FUNDO_CAB)
+                c.setStrokeColor(COR_BORDA)
+                c.setLineWidth(0.6)
+                c.rect(m_esq, y_bar_b, slot_w, alt_barra_foto, stroke=1, fill=1)
                 c.setFillColor(COR_PRIMARIA)
-                c.rect(m_esq, y_bar_b, slot_w, alt_barra_foto, stroke=0, fill=1)
-                c.setFillColor(colors.white)
                 c.setFont("Helvetica-Bold", 8.5)
-                c.drawString(m_esq + 6, y_cursor - 11.5, titulo_reg)
+                c.drawString(m_esq + 6, y_cursor - 11.0, titulo_reg)
 
                 # Caixa padrão da imagem (largura total da folha)
                 y_img_b = y_bar_b - alt_caixa_img
