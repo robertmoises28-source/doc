@@ -247,6 +247,11 @@ HTML_BASE = """
       color: #38bdf8;
       margin-bottom: 8px;
     }
+    .status-foto {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 5px;
+    }
     .btn-add-pagina {
       width: 100%;
       padding: 11px;
@@ -453,7 +458,7 @@ FORM_CONTRATOS = """
 """
 
 FORM_RELATORIOS = """
-<form method="post" action="/gerar-relatorio" enctype="multipart/form-data">
+<form id="form-relatorio" method="post" action="/gerar-relatorio" enctype="multipart/form-data">
   <div class="card">
     <h3>Módulo Operacional</h3>
     <label for="modulo_relatorio">Módulo</label>
@@ -489,7 +494,7 @@ FORM_RELATORIOS = """
       </div>
       <div>
         <label for="protocolo_custom">Protocolo Interno (opcional — gerado automático se vazio)</label>
-        <input id="protocolo_custom" type="text" name="protocolo_custom" placeholder="Ex.: AIC-20261201-TRAB">
+        <input id="protocolo_custom" type="text" name="protocolo_custom" placeholder="Ex.: AIC-20261204-TRAB">
       </div>
     </div>
   </div>
@@ -501,19 +506,34 @@ FORM_RELATORIOS = """
   </div>
 
   <div class="card">
-    <h3>5. Pranchas de Evidências Fotográficas (2 Fotos Lado a Lado por Folha)</h3>
+    <h3>5. Pranchas de Evidências Fotográficas (2 Fotos Uma Embaixo da Outra por Folha)</h3>
     <div id="pranchas-container"></div>
     <button type="button" class="btn-add-pagina" onclick="adicionarPaginaFotos()">
       [ + INSERIR NOVA FOLHA DE PRANCHA (2 FOTOS) ]
     </button>
   </div>
 
-  <button class="btn-submit" type="submit">SALVAR E GERAR RELATÓRIO TÉCNICO EM PDF</button>
+  <button id="btn-gerar-relatorio" class="btn-submit" type="submit">SALVAR E GERAR RELATÓRIO TÉCNICO EM PDF</button>
 </form>
 
 <script>
   let numeroPrancha = 0;
   let contadorFotos = 0;
+
+  function atualizarEstadoFoto(indiceFoto) {
+    const input = document.getElementById(`foto_${indiceFoto}`);
+    const status = document.getElementById(`status_foto_${indiceFoto}`);
+    if (!input || !status) return;
+    if (input.files && input.files.length > 0) {
+      const arq = input.files[0];
+      const kb = Math.round(arq.size / 1024);
+      status.textContent = `Selecionado: ${arq.name} (${kb} KB)`;
+      status.style.color = "#38bdf8";
+    } else {
+      status.textContent = "Nenhuma imagem selecionada.";
+      status.style.color = "#94a3b8";
+    }
+  }
 
   function criarBlocoFoto(indiceFoto, folhaNum, posNum) {
     const divFoto = document.createElement("div");
@@ -522,8 +542,9 @@ FORM_RELATORIOS = """
       <div class="foto-titulo">Registro Fotográfico ${folhaNum}.${posNum} (Foto ${indiceFoto})</div>
       <div class="grid-2">
         <div>
-          <label for="foto_${indiceFoto}">Selecionar Imagem</label>
-          <input id="foto_${indiceFoto}" type="file" name="foto_${indiceFoto}" accept="image/*">
+          <label for="foto_${indiceFoto}">Selecionar Imagem (JPG/PNG)</label>
+          <input id="foto_${indiceFoto}" type="file" name="foto_${indiceFoto}" accept="image/jpeg,image/png,image/webp,image/*" onchange="atualizarEstadoFoto(${indiceFoto})">
+          <div id="status_foto_${indiceFoto}" class="status-foto">Nenhuma imagem selecionada.</div>
         </div>
         <div>
           <label for="data_hora_${indiceFoto}">Data / Hora / Endereço (legenda abaixo da foto)</label>
@@ -554,6 +575,22 @@ FORM_RELATORIOS = """
 
     container.appendChild(prancha);
   }
+
+  document.getElementById("form-relatorio").addEventListener("submit", function (ev) {
+    const inputs = document.querySelectorAll('input[type="file"]');
+    let totalSelecionados = 0;
+    let totalVazios = 0;
+    inputs.forEach((inp) => {
+      if (inp.files && inp.files.length > 0) {
+        totalSelecionados += 1;
+        if (inp.files[0].size === 0) totalVazios += 1;
+      }
+    });
+    if (totalSelecionados > 0 && totalVazios === totalSelecionados) {
+      ev.preventDefault();
+      alert("Os ficheiros selecionados vieram com tamanho 0 KB. Escolha uma imagem salva localmente no aparelho.");
+    }
+  });
 
   adicionarPaginaFotos();
 </script>
@@ -689,9 +726,9 @@ def preparar_imagem_bytes(dados: bytes) -> tuple[ImageReader, int, int] | None:
         img = ImageOps.exif_transpose(img)
         if img.mode != "RGB":
             img = img.convert("RGB")
-        img.thumbnail((1200, 1200))
+        img.thumbnail((1400, 1400))
         out = io.BytesIO()
-        img.save(out, format="JPEG", quality=84)
+        img.save(out, format="JPEG", quality=85)
         out.seek(0)
         larg, alt = img.size
         if larg <= 0 or alt <= 0:
@@ -701,8 +738,9 @@ def preparar_imagem_bytes(dados: bytes) -> tuple[ImageReader, int, int] | None:
         return None
 
 
-def extrair_fotos_do_request(files, form) -> list[tuple[str, str, ImageReader, int, int]]:
-    itens_brutos: list[tuple[int, str, bytes]] = []
+def extrair_fotos_do_request(files, form) -> tuple[list[tuple[str, str, ImageReader, int, int]], list[str]]:
+    itens_brutos: list[tuple[int, str, str, bytes]] = []
+    falhas: list[str] = []
     ordem_extra = 10000
 
     for chave in files.keys():
@@ -714,6 +752,7 @@ def extrair_fotos_do_request(files, form) -> list[tuple[str, str, ImageReader, i
         for arq in files.getlist(chave):
             if arq is None:
                 continue
+            nome_orig = arq.filename or chave
             try:
                 arq.stream.seek(0)
                 dados = arq.read()
@@ -721,14 +760,16 @@ def extrair_fotos_do_request(files, form) -> list[tuple[str, str, ImageReader, i
                 dados = b""
             if dados and len(dados) >= 16:
                 leg = form.get(f"data_hora_{idx}", "").strip() if m else ""
-                itens_brutos.append((idx, leg, dados))
+                itens_brutos.append((idx, nome_orig, leg, dados))
+            elif arq.filename:
+                falhas.append(f"{nome_orig} (sem conteúdo recebido)")
 
     itens_brutos.sort(key=lambda item: item[0])
 
     resultado = []
     folha_atual = 1
     pos_na_folha = 1
-    for _, legenda, dados in itens_brutos:
+    for _, nome_orig, legenda, dados in itens_brutos:
         img_info = preparar_imagem_bytes(dados)
         if img_info is not None:
             reader, w_px, h_px = img_info
@@ -739,8 +780,10 @@ def extrair_fotos_do_request(files, form) -> list[tuple[str, str, ImageReader, i
             else:
                 pos_na_folha = 1
                 folha_atual += 1
+        else:
+            falhas.append(f"{nome_orig} (formato não suportado pelo servidor)")
 
-    return resultado
+    return resultado, falhas
 
 
 def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, str]]]:
@@ -1083,7 +1126,6 @@ def renderizar_pdf_relatorio(
     total_folhas = (total_fotos + 1) // 2 if total_fotos > 0 else 0
 
     def desenhar_cabecalho_rodape(pag_atual: int):
-        # Cabeçalho superior estilo A.I.C
         c.setFillColor(COR_PRIMARIA)
         c.setFont("Helvetica-Bold", 11)
         c.drawString(m_esq, altura - 30, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
@@ -1096,7 +1138,6 @@ def renderizar_pdf_relatorio(
             "Investigação Particular Profissional | Tel: (19) 99025-6320 | E-mail: charlie.investigacaosp@gmail.com",
         )
 
-        # Caixa Protocolo à direita
         prot_txt = f"PROTOCOLO: {protocolo}"
         c.setFont("Helvetica-Bold", 8.5)
         w_prot = c.stringWidth(prot_txt, "Helvetica-Bold", 8.5) + 14
@@ -1108,12 +1149,10 @@ def renderizar_pdf_relatorio(
         c.setFillColor(COR_PRIMARIA)
         c.drawString(x_prot + 7, altura - 34, prot_txt)
 
-        # Linha dupla/destaque abaixo do cabeçalho
         c.setStrokeColor(COR_PRIMARIA)
         c.setLineWidth(1.2)
         c.line(m_esq, altura - 49, largura - m_dir, altura - 49)
 
-        # Rodapé
         c.setStrokeColor(COR_BORDA)
         c.setLineWidth(0.7)
         c.line(m_esq, 34, largura - m_dir, 34)
@@ -1152,7 +1191,6 @@ def renderizar_pdf_relatorio(
 
     y = altura - 68.0
 
-    # Bloco Título Principal
     c.setFillColor(COR_PRIMARIA)
     c.setFont("Helvetica-Bold", 12.5)
     c.drawCentredString(largura / 2.0, y, "RELATÓRIO CIRCUNSTANCIADO DE INVESTIGAÇÃO PARTICULAR")
@@ -1174,7 +1212,6 @@ def renderizar_pdf_relatorio(
     )
     y -= 18
 
-    # 1 FICHA TÉCNICA E QUALIFICAÇÃO DA DEMANDA (Tabela 2 colunas)
     y = desenhar_barra_secao(y, "1 FICHA TÉCNICA E QUALIFICAÇÃO DA DEMANDA")
     linhas_ficha = [
         ("CONTRATANTE:", f"{contratante} (CPF/CNPJ: {doc_contratante})"),
@@ -1216,7 +1253,6 @@ def renderizar_pdf_relatorio(
 
     y -= 14.0
 
-    # 2 INVENTÁRIO E DISTRIBUIÇÃO DAS EVIDÊNCIAS FOTOGRÁFICAS (Tabela 3 colunas)
     if y < m_inf + 70:
         y = nova_pag()
     y = desenhar_barra_secao(y, "2 INVENTÁRIO E DISTRIBUIÇÃO DAS EVIDÊNCIAS FOTOGRÁFICAS")
@@ -1238,7 +1274,6 @@ def renderizar_pdf_relatorio(
     alt_cab_inv = 22.0
     alt_val_inv = 22.0
 
-    # Cabeçalho da tabela de inventário
     y_cab_b = y - alt_cab_inv
     c.setFillColor(COR_FUNDO_CAB)
     c.setStrokeColor(COR_BORDA)
@@ -1253,7 +1288,6 @@ def renderizar_pdf_relatorio(
     c.drawCentredString(m_esq + w_c1 + w_c2 / 2.0, y - 14, "FOLHAS DE EVIDÊNCIAS")
     c.drawCentredString(m_esq + w_c1 + w_c2 + w_c3 / 2.0, y - 14, "DISTRIBUIÇÃO NAS PÁGINAS")
 
-    # Valores da tabela de inventário
     y_val_b = y_cab_b - alt_val_inv
     c.setFillColor(colors.white)
     c.rect(m_esq, y_val_b, w_c1, alt_val_inv, stroke=1, fill=1)
@@ -1268,14 +1302,12 @@ def renderizar_pdf_relatorio(
 
     y = y_val_b - 14.0
 
-    # 3 RELATO CIRCUNSTANCIADO E FACTUAL DOS FATOS APURADOS
     if y < m_inf + 75:
         y = nova_pag()
     y = desenhar_barra_secao(y, "3 RELATO CIRCUNSTANCIADO E FACTUAL DOS FATOS APURADOS")
     y = desenhar_paragrafos_recuados(c, relato, m_esq, y, util_w, 14.5, "Helvetica", 10.0, 28.0, m_inf, nova_pag)
     y -= 10.0
 
-    # 4 METODOLOGIA, LICITUDE E CADEIA DE CUSTÓDIA
     if y < m_inf + 75:
         y = nova_pag()
     y = desenhar_barra_secao(y, "4 METODOLOGIA, LICITUDE E CADEIA DE CUSTÓDIA")
@@ -1283,67 +1315,67 @@ def renderizar_pdf_relatorio(
         c, TEXTO_METODOLOGIA_PADRAO, m_esq, y, util_w, 14.5, "Helvetica", 10.0, 28.0, m_inf, nova_pag
     )
 
-    # 5 PRANCHAS DE EVIDÊNCIAS FOTOGRÁFICAS (2 colunas lado a lado por folha)
+    # 5 PRANCHAS DE EVIDÊNCIAS FOTOGRÁFICAS (2 fotos uma embaixo da outra por folha)
     if fotos_preparadas:
-        gap_cols = 14.0
-        col_w = (util_w - gap_cols) / 2.0
-        alt_barra_foto = 18.0
-        alt_caixa_img = 330.0
-        alt_caixa_leg = 88.0
+        slot_w = util_w
+        alt_barra_foto = 17.0
+        alt_caixa_img = 212.0
+        alt_caixa_leg = 40.0
+        espaco_entre_fotos = 12.0
         folha_idx = 0
 
         for idx in range(0, len(fotos_preparadas), 2):
             folha_idx += 1
             y_topo = nova_pag()
-            y_prancha = desenhar_barra_secao(
+            y_cursor = desenhar_barra_secao(
                 y_topo,
                 f"5 PRANCHA DE EVIDÊNCIAS FOTOGRÁFICAS - FOLHA {folha_idx} (PÁGINA {pag_num})",
             )
-            y_prancha -= 4.0
+            y_cursor -= 2.0
 
             par = fotos_preparadas[idx : idx + 2]
-            for pos_col, (titulo_reg, legenda, reader, w_px, h_px) in enumerate(par):
-                x_col = m_esq + pos_col * (col_w + gap_cols)
-
+            for titulo_reg, legenda, reader, w_px, h_px in par:
                 # Barra superior escura da foto
-                y_bar_b = y_prancha - alt_barra_foto
+                y_bar_b = y_cursor - alt_barra_foto
                 c.setFillColor(COR_PRIMARIA)
-                c.rect(x_col, y_bar_b, col_w, alt_barra_foto, stroke=0, fill=1)
+                c.rect(m_esq, y_bar_b, slot_w, alt_barra_foto, stroke=0, fill=1)
                 c.setFillColor(colors.white)
                 c.setFont("Helvetica-Bold", 8.5)
-                c.drawString(x_col + 6, y_prancha - 12.5, titulo_reg)
+                c.drawString(m_esq + 6, y_cursor - 11.5, titulo_reg)
 
-                # Caixa padrão da imagem
+                # Caixa padrão da imagem (largura total da folha)
                 y_img_b = y_bar_b - alt_caixa_img
                 c.setFillColor(colors.white)
                 c.setStrokeColor(COR_BORDA)
                 c.setLineWidth(0.7)
-                c.rect(x_col, y_img_b, col_w, alt_caixa_img, stroke=1, fill=1)
+                c.rect(m_esq, y_img_b, slot_w, alt_caixa_img, stroke=1, fill=1)
 
                 pad = 4.0
-                max_w = col_w - 2 * pad
+                max_w = slot_w - 2 * pad
                 max_h = alt_caixa_img - 2 * pad
                 escala = min(max_w / float(w_px), max_h / float(h_px))
                 draw_w = w_px * escala
                 draw_h = h_px * escala
-                x_img = x_col + (col_w - draw_w) / 2.0
+                x_img = m_esq + (slot_w - draw_w) / 2.0
                 y_img = y_img_b + (alt_caixa_img - draw_h) / 2.0
                 c.drawImage(reader, x_img, y_img, width=draw_w, height=draw_h)
 
-                # Caixa de legenda / data / hora / endereço abaixo da imagem
+                # Caixa de legenda abaixo da imagem
                 y_leg_b = y_img_b - alt_caixa_leg
                 c.setFillColor(COR_FUNDO_CAB)
                 c.setStrokeColor(COR_BORDA)
-                c.rect(x_col, y_leg_b, col_w, alt_caixa_leg, stroke=1, fill=1)
+                c.rect(m_esq, y_leg_b, slot_w, alt_caixa_leg, stroke=1, fill=1)
 
                 c.setFillColor(COR_PRIMARIA)
                 c.setFont("Helvetica", 8.5)
                 texto_leg = legenda if legenda else "Registro fotográfico coletado em via/local público."
-                linhas_leg = quebrar_linhas(c, texto_leg, col_w - 12, "Helvetica", 8.5)
-                y_txt_leg = y_img_b - 13.0
-                for ll in linhas_leg[:6]:
-                    c.drawString(x_col + 6, y_txt_leg, ll)
-                    y_txt_leg -= 11.5
+                linhas_leg = quebrar_linhas(c, texto_leg, slot_w - 12, "Helvetica", 8.5)
+                y_txt_leg = y_img_b - 12.0
+                for ll in linhas_leg[:3]:
+                    c.drawString(m_esq + 6, y_txt_leg, ll)
+                    y_txt_leg -= 11.0
+
+                y_cursor = y_leg_b - espaco_entre_fotos
 
     # Página final dedicada ao encerramento e assinatura do detetive responsável
     y_fim = nova_pag()
@@ -1405,18 +1437,27 @@ def gerar_relatorio():
         "agora": agora,
     }
 
-    fotos_preparadas = extrair_fotos_do_request(request.files, f)
+    fotos_preparadas, falhas = extrair_fotos_do_request(request.files, f)
 
-    # 1ª passagem para apurar o total exato de páginas ("Página X de Y")
+    if falhas and not fotos_preparadas:
+        msg_falhas = "<br>".join(falhas)
+        return (
+            f"<h3>Não foi possível carregar as imagens enviadas</h3>"
+            f"<p>{msg_falhas}</p>"
+            f"<p><a href='/relatorios'>Voltar para Relatórios</a></p>"
+        ), 400
+
     pdf_temp = renderizar_pdf_relatorio(dados, fotos_preparadas, None)
     total_pags = len(re.findall(rb"/Type\s*/Page\b", pdf_temp))
     if total_pags < 1:
         total_pags = 1
 
-    # 2ª passagem com o total exato de páginas no rodapé
     pdf_final = renderizar_pdf_relatorio(dados, fotos_preparadas, total_pags)
 
-    nome_arq = limpar_nome_arquivo("Relatorio_Tecnico_AIC", dados["alvo_objeto"] if dados["alvo_objeto"] != "-" else dados["contratante"])
+    nome_arq = limpar_nome_arquivo(
+        "Relatorio_Tecnico_AIC",
+        dados["alvo_objeto"] if dados["alvo_objeto"] != "-" else dados["contratante"],
+    )
     return send_file(io.BytesIO(pdf_final), as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
 
 
