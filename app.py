@@ -19,6 +19,14 @@ MODULOS = [
     "Investigação Social",
 ]
 
+CODIGOS_MODULO = {
+    "Trabalhista": "TRAB",
+    "Conjugal": "CONJ",
+    "Paradeiro de Pessoas e Bens": "PARA",
+    "Antecedentes Criminais": "ANTE",
+    "Investigação Social": "INVS",
+}
+
 DESCRICAO_MODULO_CONTRATO = {
     "Trabalhista": (
         "diligências técnicas de investigação privada em âmbito trabalhista, incluindo "
@@ -49,6 +57,18 @@ TEXTO_PADRAO_RELATO = (
     "público, com o objetivo de verificar as atividades desempenhadas pelo(a) "
     "investigado(a), consignando objetivamente horários, deslocamentos e condutas "
     "observadas, sem juízo de valor ou inferência subjetiva."
+)
+
+TEXTO_METODOLOGIA_PADRAO = (
+    "As diligências consignadas neste instrumento foram conduzidas exclusivamente em vias "
+    "públicas, estabelecimentos comerciais abertos ao público ou fontes abertas de acesso "
+    "irrestrito, em estrita observância aos direitos e garantias fundamentais previstos "
+    "na Constituição Federal, na Lei nº 13.432/2017 e na Lei Geral de Proteção de "
+    "Dados Pessoais (Lei nº 13.709/2018).\n"
+    "Os registros fotográficos integrantes das pranchas anexas não sofreram qualquer "
+    "edição, montagem ou adulteração de conteúdo, preservando-se os arquivos digitais "
+    "matrizes sob guarda técnica para eventual exibição ou perícia judicial, caso "
+    "requisitado pela autoridade competente."
 )
 
 HTML_BASE = """
@@ -445,7 +465,7 @@ FORM_RELATORIOS = """
   </div>
 
   <div class="card">
-    <h3>1. Dados do Contratante e Identificação do Caso</h3>
+    <h3>1. Ficha Técnica e Identificação do Caso</h3>
     <div class="grid-2">
       <div>
         <label for="contratante">Contratante / Razão Social</label>
@@ -464,20 +484,24 @@ FORM_RELATORIOS = """
         <input id="alvo_objeto" type="text" name="alvo_objeto" required>
       </div>
       <div>
-        <label for="periodo_diligencias">Período das Diligências (ex.: 10/11 a 15/11/2026)</label>
+        <label for="periodo_diligencias">Período Apurado (ex.: 25/11 a 30/11)</label>
         <input id="periodo_diligencias" type="text" name="periodo_diligencias">
+      </div>
+      <div>
+        <label for="protocolo_custom">Protocolo Interno (opcional — gerado automático se vazio)</label>
+        <input id="protocolo_custom" type="text" name="protocolo_custom" placeholder="Ex.: AIC-20261204-TRAB">
       </div>
     </div>
   </div>
 
   <div class="card">
-    <h3>2. Relato Cronológico e Factual das Diligências (Editável)</h3>
+    <h3>2. Relato Circunstanciado e Factual dos Fatos Apurados</h3>
     <label for="relato">Relato Factual</label>
-    <textarea id="relato" name="relato" rows="8" required>{{ texto_padrao }}</textarea>
+    <textarea id="relato" name="relato" rows="9" required>{{ texto_padrao }}</textarea>
   </div>
 
   <div class="card">
-    <h3>3. Pranchas de Evidências Fotográficas (2 Fotos do Mesmo Tamanho por Folha)</h3>
+    <h3>3. Pranchas de Evidências Fotográficas (2 Fotos por Folha)</h3>
     <div id="pranchas-container"></div>
     <button type="button" class="btn-add-pagina" onclick="adicionarPaginaFotos()">
       [ + INSERIR NOVA PÁGINA DE FOTOS (2 FOTOS) ]
@@ -498,12 +522,12 @@ FORM_RELATORIOS = """
       <div class="foto-titulo">Foto ${indiceFoto}</div>
       <div class="grid-2">
         <div>
-          <label for="foto_${indiceFoto}">Selecionar Imagem (JPG/PNG)</label>
+          <label for="foto_${indiceFoto}">Selecionar Imagem (JPG/PNG/WEBP)</label>
           <input id="foto_${indiceFoto}" type="file" name="foto_${indiceFoto}" accept="image/*">
         </div>
         <div>
-          <label for="data_hora_${indiceFoto}">Data / Hora (opcional)</label>
-          <input id="data_hora_${indiceFoto}" type="text" name="data_hora_${indiceFoto}" placeholder="Ex.: 04/12/2026 14:20">
+          <label for="data_hora_${indiceFoto}">Data / Hora / Local (opcional)</label>
+          <input id="data_hora_${indiceFoto}" type="text" name="data_hora_${indiceFoto}" placeholder="Ex.: 25 de nov. de 2026 15:18:54">
         </div>
       </div>
     `;
@@ -591,7 +615,7 @@ def desenhar_texto_quebrado(
     altura_linha: float,
     fonte: str = "Helvetica",
     tamanho: int = 10,
-    margem_inferior: float = 45,
+    margem_inferior: float = 55,
     on_nova_pagina=None,
 ) -> float:
     c.setFont(fonte, tamanho)
@@ -625,10 +649,7 @@ def desenhar_texto_quebrado(
     return y
 
 
-def preparar_imagem_pdf(file_storage) -> tuple[ImageReader, int, int] | None:
-    if not file_storage or not file_storage.filename:
-        return None
-    dados = file_storage.read()
+def preparar_imagem_bytes(dados: bytes) -> tuple[ImageReader, int, int] | None:
     if not dados:
         return None
     try:
@@ -648,21 +669,49 @@ def preparar_imagem_pdf(file_storage) -> tuple[ImageReader, int, int] | None:
         return None
 
 
-def extrair_fotos_do_request(files, form) -> list[tuple[int, str, ImageReader, int, int]]:
-    indices = set()
+def extrair_fotos_do_request(files, form) -> list[tuple[str, ImageReader, int, int]]:
+    itens_brutos: list[tuple[int, str, bytes]] = []
+    indices_vistos = set()
+
     for chave in files.keys():
         m = re.fullmatch(r"foto_(\d+)", chave)
         if m:
-            indices.add(int(m.group(1)))
+            idx = int(m.group(1))
+            indices_vistos.add(idx)
+            for arq in files.getlist(chave):
+                if arq:
+                    dados = arq.read()
+                    if dados:
+                        leg = form.get(f"data_hora_{idx}", "").strip()
+                        itens_brutos.append((idx, leg, dados))
+
+    if "fotos" in files:
+        prox_idx = (max(indices_vistos) + 1) if indices_vistos else 1
+        for arq in files.getlist("fotos"):
+            if arq:
+                dados = arq.read()
+                if dados:
+                    itens_brutos.append((prox_idx, "", dados))
+                    prox_idx += 1
+
+    itens_brutos.sort(key=lambda item: item[0])
 
     resultado = []
-    for idx in sorted(indices):
-        arq = files.get(f"foto_{idx}")
-        legenda = form.get(f"data_hora_{idx}", "").strip()
-        img_info = preparar_imagem_pdf(arq)
+    folha_atual = 1
+    pos_na_folha = 1
+    for _, legenda, dados in itens_brutos:
+        img_info = preparar_imagem_bytes(dados)
         if img_info is not None:
             reader, w_px, h_px = img_info
-            resultado.append((idx, legenda, reader, w_px, h_px))
+            codigo_reg = f"REGISTRO FOTOGRÁFICO {folha_atual}.{pos_na_folha}"
+            titulo_foto = f"{codigo_reg} — {legenda}" if legenda else codigo_reg
+            resultado.append((titulo_foto, reader, w_px, h_px))
+            if pos_na_folha == 1:
+                pos_na_folha = 2
+            else:
+                pos_na_folha = 1
+                folha_atual += 1
+
     return resultado
 
 
@@ -978,64 +1027,129 @@ def gerar_contrato():
 @app.route("/gerar-relatorio", methods=["POST"])
 def gerar_relatorio():
     f = request.form
+    agora = datetime.now()
     modulo = f.get("modulo", "Trabalhista")
-    contratante = f.get("contratante", "").strip()
-    doc_contratante = f.get("doc_contratante", "").strip()
-    rep_legal = f.get("rep_legal", "").strip()
-    alvo_objeto = f.get("alvo_objeto", "").strip()
-    periodo = f.get("periodo_diligencias", "").strip()
+    cod_mod = CODIGOS_MODULO.get(modulo, "GER")
+    protocolo = f.get("protocolo_custom", "").strip() or f"AIC-{agora.strftime('%Y%m%d')}-{cod_mod}"
+
+    contratante = f.get("contratante", "").strip() or "-"
+    doc_contratante = f.get("doc_contratante", "").strip() or "-"
+    rep_legal = f.get("rep_legal", "").strip() or "-"
+    alvo_objeto = f.get("alvo_objeto", "").strip() or "-"
+    periodo = f.get("periodo_diligencias", "").strip() or "-"
     relato = f.get("relato", "").strip()
 
     fotos_preparadas = extrair_fotos_do_request(request.files, f)
+    total_fotos = len(fotos_preparadas)
+    total_folhas = (total_fotos + 1) // 2 if total_fotos > 0 else 0
 
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     largura, altura = A4
-    margem = 45
+    margem = 42
     util_w = largura - 2 * margem
 
-    def nova_pag():
-        c.showPage()
-        c.setFont("Helvetica", 10)
-        return altura - margem
+    def desenhar_cabecalho_e_rodape(num_pag_atual: int, total_pags_estimado: int | None):
+        c.setFont("Helvetica-Bold", 10)
+        c.drawString(margem, altura - 28, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
+        c.setFont("Helvetica-Bold", 8.5)
+        c.drawRightString(largura - margem, altura - 28, f"PROTOCOLO: {protocolo}")
+        c.setFont("Helvetica", 8)
+        c.drawString(margem, altura - 40, "Investigação Particular Profissional | Tel: (19) 99025-6320 | E-mail: charlie.investigacaosp@gmail.com")
+        c.line(margem, altura - 46, largura - margem, altura - 46)
 
-    y = altura - margem
-    c.setFont("Helvetica-Bold", 14)
-    c.drawString(margem, y, f"A.I.C - RELATÓRIO DE DILIGÊNCIAS ({modulo.upper()})")
+        c.line(margem, 34, largura - margem, 34)
+        c.setFont("Helvetica", 7.5)
+        c.drawString(margem, 22, "A.I.C - Agência de Investigação Charlie | Base Legal: Lei nº 13.432/2017 e LGPD (Lei nº 13.709/2018) | Sigilo Profissional")
+        rotulo_pag = f"Página {num_pag_atual} de {total_pags_estimado}" if total_pags_estimado else f"Página {num_pag_atual}"
+        c.drawRightString(largura - margem, 22, rotulo_pag)
+
+    pag_num = 1
+    desenhar_cabecalho_e_rodape(pag_num, None)
+
+    def nova_pag():
+        nonlocal pag_num
+        c.showPage()
+        pag_num += 1
+        desenhar_cabecalho_e_rodape(pag_num, None)
+        return altura - 62
+
+    y = altura - 62
+    c.setFont("Helvetica-Bold", 12)
+    c.drawCentredString(largura / 2.0, y, "RELATÓRIO CIRCUNSTANCIADO DE INVESTIGAÇÃO PARTICULAR")
+    y -= 14
+    c.setFont("Helvetica", 8.5)
+    c.drawCentredString(
+        largura / 2.0,
+        y,
+        f"Instrumento Técnico Informativo nos termos do art. 9º da Lei Federal nº 13.432/2017 | Natureza: {modulo.upper()} | Protocolo: {protocolo}",
+    )
     y -= 20
 
-    cab_texto = (
-        f"1. Contratante / Razão Social: {contratante or '-'} | CNPJ/CPF: {doc_contratante or '-'}\n"
-        f"Representante Legal: {rep_legal or '-'}\n"
-        f"Alvo / Investigado(a) / Objeto: {alvo_objeto or '-'} | Período: {periodo or '-'}"
+    # 1. Ficha Técnica
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(margem, y, "1 FICHA TÉCNICA E QUALIFICAÇÃO DA DEMANDA")
+    y -= 15
+
+    ficha_linhas = (
+        f"CONTRATANTE: {contratante} (CPF/CNPJ: {doc_contratante})\n"
+        f"REPRESENTANTE LEGAL: {rep_legal}\n"
+        f"ALVO/OBJETO: {alvo_objeto}\n"
+        f"PERÍODO APURADO: {periodo}\n"
+        f"DETETIVE RESPONSÁVEL: Robert Moisés Eduardo da Silva - CPF: 333.356.558-77 | Inscrição Municipal: 687906"
     )
-    y = desenhar_texto_quebrado(c, cab_texto, margem, y, util_w, 14, "Helvetica", 10, margem, nova_pag)
+    y = desenhar_texto_quebrado(c, ficha_linhas, margem, y, util_w, 13, "Helvetica", 9.5, 55, nova_pag)
     y -= 10
 
-    if y < margem + 30:
+    # 2. Inventário de Evidências Fotográficas
+    if y < 95:
         y = nova_pag()
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(margem, y, "2. RELATO CRONOLÓGICO E FACTUAL DAS DILIGÊNCIAS")
-    y -= 16
-    y = desenhar_texto_quebrado(c, relato, margem, y, util_w, 14, "Helvetica", 10, margem, nova_pag)
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(margem, y, "2 INVENTÁRIO E DISTRIBUIÇÃO DAS EVIDÊNCIAS FOTOGRÁFICAS")
+    y -= 15
+    inv_texto = (
+        f"TOTAL DE FOTOS ANEXADAS: {total_fotos} registro(s) fotográfico(s) | "
+        f"FOLHAS DE EVIDÊNCIAS: {total_folhas} folha(s) (até 2 fotos por folha)"
+    )
+    y = desenhar_texto_quebrado(c, inv_texto, margem, y, util_w, 13, "Helvetica", 9.5, 55, nova_pag)
+    y -= 10
 
+    # 3. Relato Circunstanciado e Factual
+    if y < 85:
+        y = nova_pag()
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(margem, y, "3 RELATO CIRCUNSTANCIADO E FACTUAL DOS FATOS APURADOS")
+    y -= 15
+    y = desenhar_texto_quebrado(c, relato, margem, y, util_w, 13.5, "Helvetica", 9.5, 55, nova_pag)
+    y -= 10
+
+    # 4. Metodologia, Licitude e Cadeia de Custódia
+    if y < 85:
+        y = nova_pag()
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(margem, y, "4 METODOLOGIA, LICITUDE E CADEIA DE CUSTÓDIA")
+    y -= 15
+    y = desenhar_texto_quebrado(c, TEXTO_METODOLOGIA_PADRAO, margem, y, util_w, 13, "Helvetica", 9, 55, nova_pag)
+    y -= 10
+
+    # 5. Pranchas de Evidências Fotográficas (2 fotos do mesmo tamanho por folha)
     if fotos_preparadas:
         slot_w = util_w
-        img_max_h = 235
+        img_max_h = 240
+        folha_idx = 0
 
         for idx in range(0, len(fotos_preparadas), 2):
-            c.showPage()
-            y_topo = altura - margem
-            c.setFont("Helvetica-Bold", 12)
-            c.drawString(margem, y_topo, f"3. PRANCHA DE EVIDÊNCIAS FOTOGRÁFICAS ({modulo.upper()})")
-            y_cursor = y_topo - 22
+            folha_idx += 1
+            y_topo = nova_pag()
+            c.setFont("Helvetica-Bold", 10.5)
+            c.drawString(margem, y_topo, f"5 PRANCHA DE EVIDÊNCIAS FOTOGRÁFICAS - FOLHA {folha_idx}")
+            y_cursor = y_topo - 18
 
             par = fotos_preparadas[idx : idx + 2]
-            for num_foto, legenda, reader, w_px, h_px in par:
-                c.setFont("Helvetica-Bold", 10)
-                info_leg = f" — {legenda}" if legenda else ""
-                c.drawString(margem, y_cursor, f"Foto {num_foto}{info_leg}")
-                y_img_top = y_cursor - 10
+            for titulo_foto, reader, w_px, h_px in par:
+                c.setFont("Helvetica-Bold", 9)
+                c.drawString(margem, y_cursor, titulo_foto[:110])
+                y_img_top = y_cursor - 8
 
                 escala = min(slot_w / float(w_px), img_max_h / float(h_px))
                 draw_w = w_px * escala
@@ -1044,11 +1158,37 @@ def gerar_relatorio():
                 y_img = y_img_top - draw_h
 
                 c.drawImage(reader, x_img, y_img, width=draw_w, height=draw_h)
-                y_cursor = y_img - 20
+                y_cursor = y_img - 18
+
+    # Encerramento e Assinatura
+    if y < 120:
+        y = nova_pag()
+    y -= 12
+    encerramento = (
+        "Nada mais havendo a consignar, encerra-se o presente Relatório Circunstanciado, "
+        "devidamente assinado pelo profissional responsável para que produza seus efeitos legais e probatórios."
+    )
+    y = desenhar_texto_quebrado(c, encerramento, margem, y, util_w, 13, "Helvetica", 9.5, 55, nova_pag)
+    y -= 8
+    c.setFont("Helvetica", 9.5)
+    c.drawCentredString(largura / 2.0, y, f"Piracicaba - SP, {data_extenso_br(agora)}.")
+    y -= 34
+
+    larg_ass = 260
+    x_ass = (largura - larg_ass) / 2.0
+    c.line(x_ass, y, x_ass + larg_ass, y)
+    y -= 12
+    c.setFont("Helvetica-Bold", 9.5)
+    c.drawCentredString(largura / 2.0, y, "Robert Moisés Eduardo da Silva")
+    y -= 12
+    c.setFont("Helvetica", 8.5)
+    c.drawCentredString(largura / 2.0, y, "Detetive Particular Responsável | Lei nº 13.432/2017")
+    y -= 11
+    c.drawCentredString(largura / 2.0, y, "A.I.C - Agência de Investigação Charlie | CPF: 333.356.558-77 | IM: 687906")
 
     c.save()
     buffer.seek(0)
-    nome_arq = limpar_nome_arquivo("Relatorio_AIC", alvo_objeto or contratante)
+    nome_arq = limpar_nome_arquivo("Relatorio_AIC", alvo_objeto if alvo_objeto != "-" else contratante)
     return send_file(buffer, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
 
 
