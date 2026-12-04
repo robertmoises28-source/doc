@@ -77,7 +77,7 @@ HTML_BASE = """
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>A.I.C // Sistema de Contratos e Relatórios - v5.2</title>
+  <title>A.I.C // Sistema de Contratos e Relatórios - v5.3</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -650,10 +650,11 @@ def desenhar_texto_quebrado(
 
 
 def preparar_imagem_bytes(dados: bytes) -> tuple[ImageReader, int, int] | None:
-    if not dados:
+    if not dados or len(dados) < 16:
         return None
     try:
         img = PILImage.open(io.BytesIO(dados))
+        img.load()
         img = ImageOps.exif_transpose(img)
         if img.mode != "RGB":
             img = img.convert("RGB")
@@ -671,28 +672,25 @@ def preparar_imagem_bytes(dados: bytes) -> tuple[ImageReader, int, int] | None:
 
 def extrair_fotos_do_request(files, form) -> list[tuple[str, ImageReader, int, int]]:
     itens_brutos: list[tuple[int, str, bytes]] = []
-    indices_vistos = set()
+    ordem_extra = 10000
 
     for chave in files.keys():
         m = re.fullmatch(r"foto_(\d+)", chave)
-        if m:
-            idx = int(m.group(1))
-            indices_vistos.add(idx)
-            for arq in files.getlist(chave):
-                if arq:
-                    dados = arq.read()
-                    if dados:
-                        leg = form.get(f"data_hora_{idx}", "").strip()
-                        itens_brutos.append((idx, leg, dados))
+        idx = int(m.group(1)) if m else ordem_extra
+        if not m:
+            ordem_extra += 1
 
-    if "fotos" in files:
-        prox_idx = (max(indices_vistos) + 1) if indices_vistos else 1
-        for arq in files.getlist("fotos"):
-            if arq:
+        for arq in files.getlist(chave):
+            if arq is None:
+                continue
+            try:
+                arq.stream.seek(0)
                 dados = arq.read()
-                if dados:
-                    itens_brutos.append((prox_idx, "", dados))
-                    prox_idx += 1
+            except Exception:
+                dados = b""
+            if dados and len(dados) >= 16:
+                leg = form.get(f"data_hora_{idx}", "").strip() if m else ""
+                itens_brutos.append((idx, leg, dados))
 
     itens_brutos.sort(key=lambda item: item[0])
 
@@ -1049,7 +1047,7 @@ def gerar_relatorio():
     margem = 42
     util_w = largura - 2 * margem
 
-    def desenhar_cabecalho_e_rodape(num_pag_atual: int, total_pags_estimado: int | None):
+    def desenhar_cabecalho_e_rodape(num_pag_atual: int):
         c.setFont("Helvetica-Bold", 10)
         c.drawString(margem, altura - 28, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
         c.setFont("Helvetica-Bold", 8.5)
@@ -1061,17 +1059,16 @@ def gerar_relatorio():
         c.line(margem, 34, largura - margem, 34)
         c.setFont("Helvetica", 7.5)
         c.drawString(margem, 22, "A.I.C - Agência de Investigação Charlie | Base Legal: Lei nº 13.432/2017 e LGPD (Lei nº 13.709/2018) | Sigilo Profissional")
-        rotulo_pag = f"Página {num_pag_atual} de {total_pags_estimado}" if total_pags_estimado else f"Página {num_pag_atual}"
-        c.drawRightString(largura - margem, 22, rotulo_pag)
+        c.drawRightString(largura - margem, 22, f"Página {num_pag_atual}")
 
     pag_num = 1
-    desenhar_cabecalho_e_rodape(pag_num, None)
+    desenhar_cabecalho_e_rodape(pag_num)
 
     def nova_pag():
         nonlocal pag_num
         c.showPage()
         pag_num += 1
-        desenhar_cabecalho_e_rodape(pag_num, None)
+        desenhar_cabecalho_e_rodape(pag_num)
         return altura - 62
 
     y = altura - 62
@@ -1130,12 +1127,13 @@ def gerar_relatorio():
     c.drawString(margem, y, "4 METODOLOGIA, LICITUDE E CADEIA DE CUSTÓDIA")
     y -= 15
     y = desenhar_texto_quebrado(c, TEXTO_METODOLOGIA_PADRAO, margem, y, util_w, 13, "Helvetica", 9, 55, nova_pag)
-    y -= 10
 
-    # 5. Pranchas de Evidências Fotográficas (2 fotos do mesmo tamanho por folha)
+    # 5. Pranchas de Evidências Fotográficas (2 slots de dimensão padrão por folha)
     if fotos_preparadas:
         slot_w = util_w
-        img_max_h = 240
+        slot_h = 242.0
+        espaco_legenda = 16.0
+        espaco_entre_slots = 16.0
         folha_idx = 0
 
         for idx in range(0, len(fotos_preparadas), 2):
@@ -1143,47 +1141,58 @@ def gerar_relatorio():
             y_topo = nova_pag()
             c.setFont("Helvetica-Bold", 10.5)
             c.drawString(margem, y_topo, f"5 PRANCHA DE EVIDÊNCIAS FOTOGRÁFICAS - FOLHA {folha_idx}")
-            y_cursor = y_topo - 18
+            y_cursor = y_topo - 20
 
             par = fotos_preparadas[idx : idx + 2]
             for titulo_foto, reader, w_px, h_px in par:
                 c.setFont("Helvetica-Bold", 9)
                 c.drawString(margem, y_cursor, titulo_foto[:110])
-                y_img_top = y_cursor - 8
+                y_box_top = y_cursor - espaco_legenda
+                y_box_bottom = y_box_top - slot_h
 
-                escala = min(slot_w / float(w_px), img_max_h / float(h_px))
+                c.setStrokeColor(colors.HexColor("#cbd5e1"))
+                c.setLineWidth(0.6)
+                c.rect(margem, y_box_bottom, slot_w, slot_h, stroke=1, fill=0)
+
+                pad = 4.0
+                max_w = slot_w - 2 * pad
+                max_h = slot_h - 2 * pad
+                escala = min(max_w / float(w_px), max_h / float(h_px))
                 draw_w = w_px * escala
                 draw_h = h_px * escala
                 x_img = margem + (slot_w - draw_w) / 2.0
-                y_img = y_img_top - draw_h
+                y_img = y_box_bottom + (slot_h - draw_h) / 2.0
 
                 c.drawImage(reader, x_img, y_img, width=draw_w, height=draw_h)
-                y_cursor = y_img - 18
+                y_cursor = y_box_bottom - espaco_entre_slots
 
-    # Encerramento e Assinatura
-    if y < 120:
-        y = nova_pag()
-    y -= 12
+    # Página própria de encerramento e assinatura do detetive responsável
+    y = nova_pag()
+    y -= 24
+    c.setFont("Helvetica-Bold", 11)
+    c.drawCentredString(largura / 2.0, y, "ENCERRAMENTO E RESPONSABILIDADE TÉCNICA")
+    y -= 28
+
     encerramento = (
         "Nada mais havendo a consignar, encerra-se o presente Relatório Circunstanciado, "
         "devidamente assinado pelo profissional responsável para que produza seus efeitos legais e probatórios."
     )
-    y = desenhar_texto_quebrado(c, encerramento, margem, y, util_w, 13, "Helvetica", 9.5, 55, nova_pag)
-    y -= 8
-    c.setFont("Helvetica", 9.5)
+    y = desenhar_texto_quebrado(c, encerramento, margem, y, util_w, 14, "Helvetica", 10, 55, nova_pag)
+    y -= 18
+    c.setFont("Helvetica", 10)
     c.drawCentredString(largura / 2.0, y, f"Piracicaba - SP, {data_extenso_br(agora)}.")
-    y -= 34
+    y -= 56
 
-    larg_ass = 260
+    larg_ass = 280
     x_ass = (largura - larg_ass) / 2.0
     c.line(x_ass, y, x_ass + larg_ass, y)
-    y -= 12
-    c.setFont("Helvetica-Bold", 9.5)
+    y -= 14
+    c.setFont("Helvetica-Bold", 10)
     c.drawCentredString(largura / 2.0, y, "Robert Moisés Eduardo da Silva")
-    y -= 12
-    c.setFont("Helvetica", 8.5)
+    y -= 13
+    c.setFont("Helvetica", 9)
     c.drawCentredString(largura / 2.0, y, "Detetive Particular Responsável | Lei nº 13.432/2017")
-    y -= 11
+    y -= 12
     c.drawCentredString(largura / 2.0, y, "A.I.C - Agência de Investigação Charlie | CPF: 333.356.558-77 | IM: 687906")
 
     c.save()
