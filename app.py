@@ -29,7 +29,7 @@ TEXTO_PADRAO_RELATO = (
 
 HTML_BASE = """
 <!doctype html>
-<html lang="pt">
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -152,11 +152,6 @@ HTML_BASE = """
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
     }
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-    }
     label {
       display: block;
       font-size: 12px;
@@ -176,18 +171,54 @@ HTML_BASE = """
       min-height: 120px;
       resize: vertical;
     }
-    .foto-bloco {
+    .prancha-box {
       background: #091222;
+      border: 1px solid #1e3a5f;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .prancha-header {
+      font-size: 12px;
+      font-weight: bold;
+      color: #7dd3fc;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #172842;
+    }
+    .foto-bloco {
+      background: #0b1629;
       border: 1px solid #1e293b;
       border-radius: 6px;
-      padding: 12px;
-      margin-bottom: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .foto-bloco:last-child {
+      margin-bottom: 0;
     }
     .foto-titulo {
       font-size: 13px;
       font-weight: bold;
       color: #38bdf8;
       margin-bottom: 8px;
+    }
+    .btn-add-pagina {
+      width: 100%;
+      padding: 11px;
+      margin-top: 4px;
+      margin-bottom: 14px;
+      border: 1px dashed #38bdf8;
+      border-radius: 8px;
+      background: #0c2742;
+      color: #7dd3fc;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-add-pagina:hover {
+      background: #103559;
+      color: #ffffff;
     }
     .btn-submit {
       width: 100%;
@@ -216,7 +247,7 @@ HTML_BASE = """
     @media (max-width: 780px) {
       .layout { flex-direction: column; }
       .sidebar { width: 100%; border-right: none; border-bottom: 1px solid #1e293b; }
-      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -422,26 +453,63 @@ FORM_RELATORIOS = """
   </div>
 
   <div class="card">
-    <h3>3. Pranchas de Evidências Fotográficas (2 Fotos por Folha)</h3>
-    {% for i in range(1, 7) %}
-      <div class="foto-bloco">
-        <div class="foto-titulo">Foto {{ i }}</div>
-        <div class="grid-2">
-          <div>
-            <label for="foto_{{ i }}">Selecionar Imagem (JPG/PNG)</label>
-            <input id="foto_{{ i }}" type="file" name="foto_{{ i }}" accept="image/*">
-          </div>
-          <div>
-            <label for="data_hora_{{ i }}">Data / Hora (opcional)</label>
-            <input id="data_hora_{{ i }}" type="text" name="data_hora_{{ i }}" placeholder="Ex.: 04/12/2026 14:20">
-          </div>
-        </div>
-      </div>
-    {% endfor %}
+    <h3>3. Pranchas de Evidências Fotográficas (2 Fotos do Mesmo Tamanho por Folha)</h3>
+    <div id="pranchas-container"></div>
+    <button type="button" class="btn-add-pagina" onclick="adicionarPaginaFotos()">
+      [ + INSERIR NOVA PÁGINA DE FOTOS (2 FOTOS) ]
+    </button>
   </div>
 
   <button class="btn-submit" type="submit">SALVAR E GERAR RELATÓRIO EM PDF</button>
 </form>
+
+<script>
+  let numeroPrancha = 0;
+  let contadorFotos = 0;
+
+  function criarBlocoFoto(indiceFoto) {
+    const divFoto = document.createElement("div");
+    divFoto.className = "foto-bloco";
+    divFoto.innerHTML = `
+      <div class="foto-titulo">Foto ${indiceFoto}</div>
+      <div class="grid-2">
+        <div>
+          <label for="foto_${indiceFoto}">Selecionar Imagem (JPG/PNG)</label>
+          <input id="foto_${indiceFoto}" type="file" name="foto_${indiceFoto}" accept="image/*">
+        </div>
+        <div>
+          <label for="data_hora_${indiceFoto}">Data / Hora (opcional)</label>
+          <input id="data_hora_${indiceFoto}" type="text" name="data_hora_${indiceFoto}" placeholder="Ex.: 04/12/2026 14:20">
+        </div>
+      </div>
+    `;
+    return divFoto;
+  }
+
+  function adicionarPaginaFotos() {
+    numeroPrancha += 1;
+    const f1 = contadorFotos + 1;
+    const f2 = contadorFotos + 2;
+    contadorFotos += 2;
+
+    const container = document.getElementById("pranchas-container");
+    const prancha = document.createElement("div");
+    prancha.className = "prancha-box";
+
+    const cab = document.createElement("div");
+    cab.className = "prancha-header";
+    cab.textContent = `Folha de Evidências #${numeroPrancha} — Fotos ${f1} e ${f2}`;
+    prancha.appendChild(cab);
+
+    prancha.appendChild(criarBlocoFoto(f1));
+    prancha.appendChild(criarBlocoFoto(f2));
+
+    container.appendChild(prancha);
+  }
+
+  // Inicia com 1 página (2 fotos: Foto 1 e Foto 2)
+  adicionarPaginaFotos();
+</script>
 """
 
 
@@ -451,7 +519,18 @@ def limpar_nome_arquivo(prefixo: str, identificador: str) -> str:
     return f"{prefixo}_{base}.pdf"
 
 
-def desenhar_texto_quebrado(c: canvas.Canvas, texto: str, x: float, y: float, largura_max: float, altura_linha: float, fonte: str = "Helvetica", tamanho: int = 10, margem_inferior: float = 45, on_nova_pagina=None) -> float:
+def desenhar_texto_quebrado(
+    c: canvas.Canvas,
+    texto: str,
+    x: float,
+    y: float,
+    largura_max: float,
+    altura_linha: float,
+    fonte: str = "Helvetica",
+    tamanho: int = 10,
+    margem_inferior: float = 45,
+    on_nova_pagina=None,
+) -> float:
     c.setFont(fonte, tamanho)
     for paragrafo in (texto or "").splitlines() or [""]:
         palavras = paragrafo.split(" ")
@@ -490,9 +569,7 @@ def preparar_imagem_pdf(file_storage) -> tuple[ImageReader, int, int] | None:
     if not dados:
         return None
     img = PILImage.open(io.BytesIO(dados))
-    if img.mode in ("RGBA", "P"):
-        img = img.convert("RGB")
-    elif img.mode != "RGB":
+    if img.mode != "RGB":
         img = img.convert("RGB")
     img.thumbnail((1400, 1400))
     out = io.BytesIO()
@@ -500,6 +577,24 @@ def preparar_imagem_pdf(file_storage) -> tuple[ImageReader, int, int] | None:
     out.seek(0)
     larg, alt = img.size
     return ImageReader(out), larg, alt
+
+
+def extrair_fotos_do_request(files, form) -> list[tuple[int, str, ImageReader, int, int]]:
+    indices = set()
+    for chave in files.keys():
+        m = re.fullmatch(r"foto_(\d+)", chave)
+        if m:
+            indices.add(int(m.group(1)))
+
+    resultado = []
+    for idx in sorted(indices):
+        arq = files.get(f"foto_{idx}")
+        legenda = form.get(f"data_hora_{idx}", "").strip()
+        img_info = preparar_imagem_pdf(arq)
+        if img_info is not None:
+            reader, w_px, h_px = img_info
+            resultado.append((idx, legenda, reader, w_px, h_px))
+    return resultado
 
 
 @app.route("/", methods=["GET"])
@@ -634,14 +729,7 @@ def gerar_relatorio():
     periodo = f.get("periodo_diligencias", "").strip()
     relato = f.get("relato", "").strip()
 
-    fotos_preparadas = []
-    for i in range(1, 7):
-        arq = request.files.get(f"foto_{i}")
-        legenda = f.get(f"data_hora_{i}", "").strip()
-        img_info = preparar_imagem_pdf(arq)
-        if img_info is not None:
-            reader, w_px, h_px = img_info
-            fotos_preparadas.append((i, legenda, reader, w_px, h_px))
+    fotos_preparadas = extrair_fotos_do_request(request.files, f)
 
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
@@ -676,7 +764,6 @@ def gerar_relatorio():
 
     # Pranchas de evidências fotográficas: 2 fotos do mesmo tamanho por folha
     if fotos_preparadas:
-        slot_h = 285
         slot_w = util_w
         img_max_h = 235
 
