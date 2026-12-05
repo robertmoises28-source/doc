@@ -245,6 +245,21 @@ HTML_BASE = """
       border-bottom: 1px solid #1e293b;
       padding-bottom: 8px;
     }
+    .card-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+    .card-header-row h3 {
+      margin: 0;
+      border-bottom: none;
+      padding-bottom: 0;
+    }
     .grid-2 {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -690,8 +705,19 @@ FORM_CONTRATOS = """
 """
 
 TELA_FILA = """
+{% if aviso_fila %}
+  <div class="aviso-ok">{{ aviso_fila }}</div>
+{% endif %}
+
 <div class="card">
-  <h3>Fila de Formulários Enviados pelos Clientes</h3>
+  <div class="card-header-row">
+    <h3>Fila de Formulários Enviados pelos Clientes</h3>
+    {% if envios %}
+      <form method="post" action="/fila/limpar-aplicados" style="margin: 0;">
+        <button type="submit" class="btn-excluir">Limpar aplicados</button>
+      </form>
+    {% endif %}
+  </div>
   {% if envios %}
     {% for item in envios %}
       <div class="fila-item">
@@ -848,7 +874,7 @@ FORM_CLIENTE_PUBLICO = """
           </div>
           <div>
             <label for="cidade_uf">Cidade / UF</label>
-            <input id="cidade_uf" type="text" name="cidade_uf" value="Piracicaba/SP" required>
+            <input id="cidade_uf" type="text" name="cidade_uf" required>
           </div>
           <div>
             <label for="cep">CEP</label>
@@ -1539,7 +1565,7 @@ def formulario_cliente(token: str):
                 "inscricao_estadual": f.get("inscricao_estadual", "").strip(),
                 "logradouro": f.get("logradouro", "").strip(),
                 "bairro": f.get("bairro", "").strip(),
-                "cidade_uf": f.get("cidade_uf", "Piracicaba/SP").strip(),
+                "cidade_uf": f.get("cidade_uf", "").strip(),
                 "cep": f.get("cep", "").strip(),
                 "telefone": f.get("telefone", "").strip(),
                 "email": f.get("email", "").strip(),
@@ -1564,8 +1590,12 @@ def formulario_cliente(token: str):
 @app.route("/fila", methods=["GET"])
 def tela_fila():
     modulo = request.args.get("modulo", "Trabalhista")
+    limpos = request.args.get("limpos", "")
+    aviso = ""
+    if limpos:
+        aviso = f"{limpos} registro(s) aplicado(s) removido(s) da fila."
     estado = carregar_estado_fila()
-    miolo = render_template_string(TELA_FILA, envios=estado.get("envios", []))
+    miolo = render_template_string(TELA_FILA, envios=estado.get("envios", []), aviso_fila=aviso)
     return render_pagina_principal("fila", modulo, miolo)
 
 
@@ -1604,6 +1634,17 @@ def excluir_item_fila(item_id: str):
     estado["envios"] = [item for item in estado.get("envios", []) if item.get("id") != item_id]
     salvar_estado_fila(estado)
     return redirect(url_for("tela_fila"))
+
+
+@app.route("/fila/limpar-aplicados", methods=["POST"])
+def limpar_aplicados_fila():
+    estado = carregar_estado_fila()
+    envios_atuais = estado.get("envios", [])
+    restantes = [item for item in envios_atuais if item.get("status") != "aplicado"]
+    removidos = len(envios_atuais) - len(restantes)
+    estado["envios"] = restantes
+    salvar_estado_fila(estado)
+    return redirect(url_for("tela_fila", limpos=removidos))
 
 
 @app.route("/relatorios", methods=["GET"])
