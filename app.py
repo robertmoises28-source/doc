@@ -265,6 +265,11 @@ HTML_BASE = """
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
     }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
     label {
       display: block;
       font-size: 12px;
@@ -492,7 +497,7 @@ HTML_BASE = """
     @media (max-width: 780px) {
       .layout { flex-direction: column; }
       .sidebar { width: 100%; border-right: none; border-bottom: 1px solid #1e293b; }
-      .grid-2 { grid-template-columns: 1fr; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -648,28 +653,40 @@ FORM_CONTRATOS = """
   </div>
 
   <div class="card">
-    <h3>2. Objeto, Prazo, Honorários e Foro</h3>
+    <h3>2. Objeto, Diárias e Prazo (Ajustáveis Conforme Necessidade), Honorários e Foro</h3>
     <div class="grid-2">
       <div>
         <label for="alvo_bem">Nome / Identificação do(s) Investigado(s) ou Bem</label>
         <input id="alvo_bem" type="text" name="alvo_bem" value="{{ dados_form.alvo_bem }}" required>
       </div>
       <div>
-        <label for="valor_total">Valor Total Líquido R$ (ex.: 2200.00)</label>
+        <label for="valor_total">Valor Total Líquido R$ (ex.: 6800.00)</label>
         <input id="valor_total" type="text" name="valor_total" value="{{ dados_form.valor_total }}">
       </div>
+    </div>
+    <div class="grid-3" style="margin-top: 12px;">
       <div>
-        <label for="prazo_dias">Prazo (ex.: 5 dias úteis)</label>
-        <input id="prazo_dias" type="text" name="prazo_dias" value="{{ dados_form.prazo_dias or '5 dias úteis' }}">
+        <label for="diarias_ativas">Diárias (editável conforme o caso)</label>
+        <input id="diarias_ativas" type="text" name="diarias_ativas" value="{{ dados_form.diarias_ativas or '7 diárias alternadas' }}">
       </div>
+      <div>
+        <label for="prazo_dias">Prazo / Janela (editável conforme o caso)</label>
+        <input id="prazo_dias" type="text" name="prazo_dias" value="{{ dados_form.prazo_dias or '20 dias corridos' }}">
+      </div>
+      <div>
+        <label for="carga_diaria">Turno / Limite por Diária (editável)</label>
+        <input id="carga_diaria" type="text" name="carga_diaria" value="{{ dados_form.carga_diaria or 'até 8 horas por turno' }}">
+      </div>
+    </div>
+    <div class="grid-2" style="margin-top: 12px;">
       <div>
         <label for="foro">Foro / Comarca</label>
         <input id="foro" type="text" name="foro" value="{{ dados_form.foro or 'Piracicaba/SP' }}">
       </div>
-    </div>
-    <div style="margin-top: 12px;">
-      <label for="observacoes_contrato">Disposições / Observações Adicionais (opcional)</label>
-      <textarea id="observacoes_contrato" name="observacoes_contrato" rows="3" placeholder="Opcional: adicione condições extras se necessário...">{{ dados_form.observacoes_contrato }}</textarea>
+      <div>
+        <label for="observacoes_contrato">Disposições / Ajustes de Prazo e Diárias do Caso</label>
+        <input id="observacoes_contrato" type="text" name="observacoes_contrato" value="{{ dados_form.observacoes_contrato }}" placeholder="Ex.: prazo estendido conforme demanda, reembolso de km extra...">
+      </div>
     </div>
   </div>
 
@@ -1171,7 +1188,9 @@ def dados_contrato_padrao(modulo: str = "Trabalhista") -> dict:
         "rep_rg": "",
         "alvo_bem": "",
         "valor_total": "",
-        "prazo_dias": "5 dias úteis",
+        "diarias_ativas": "7 diárias alternadas",
+        "prazo_dias": "20 dias corridos",
+        "carga_diaria": "até 8 horas por turno",
         "foro": "Piracicaba/SP",
         "observacoes_contrato": "",
     }
@@ -1400,8 +1419,10 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
         "diligências técnicas de investigação privada e coleta lícita de dados e informações",
     )
     alvo = dados["alvo_bem"] or "não informado"
-    prazo = dados["prazo_dias"] or "5 dias úteis"
-    foro = dados["foro"] or "Piracicaba/SP"
+    diarias_ativas = dados.get("diarias_ativas") or "7 diárias alternadas"
+    prazo = dados.get("prazo_dias") or "20 dias corridos"
+    carga_diaria = dados.get("carga_diaria") or "até 8 horas por turno"
+    foro = dados.get("foro") or "Piracicaba/SP"
 
     valor_num = parse_valor_moeda(dados["valor_total"])
     if valor_num is not None:
@@ -1411,9 +1432,10 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             f"Pelos serviços descritos na Cláusula 1ª, o CONTRATANTE pagará ao CONTRATADO o valor "
             f"total líquido de R$ {total_fmt}, a ser quitado da seguinte forma:\n"
             f"• Sinal (50%): O valor de R$ {metade_fmt} no ato da assinatura deste instrumento, a título "
-            f"de início das operações e cobertura de custos mobilizados;\n"
-            f"• Saldo Remanescente (50%): O valor de R$ {metade_fmt} na data de conclusão dos trabalhos, "
-            f"previamente à entrega definitiva do Relatório Circunstanciado e das mídias coletadas."
+            f"de início das operações, reservas logísticas e cobertura de custos mobilizados;\n"
+            f"• Saldo Remanescente (50%): O valor de R$ {metade_fmt} na metade do ciclo operacional "
+            f"(ou na conclusão da etapa inicial de diligências), previamente à execução das etapas "
+            f"seguintes e à entrega definitiva do Relatório Circunstanciado e das mídias coletadas."
         )
     else:
         total_raw = dados["valor_total"] or "a combinar"
@@ -1421,9 +1443,10 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             f"Pelos serviços descritos na Cláusula 1ª, o CONTRATANTE pagará ao CONTRATADO o valor "
             f"total líquido de R$ {total_raw}, a ser quitado da seguinte forma:\n"
             f"• Sinal (50%): 50% do valor ajustado no ato da assinatura deste instrumento, a título de "
-            f"início das operações e cobertura de custos mobilizados;\n"
-            f"• Saldo Remanescente (50%): 50% restantes na data de conclusão dos trabalhos, previamente à "
-            f"entrega definitiva do Relatório Circunstanciado e das mídias coletadas."
+            f"início das operações, reservas logísticas e cobertura de custos mobilizados;\n"
+            f"• Saldo Remanescente (50%): 50% restantes na metade do ciclo operacional (ou na "
+            f"conclusão da etapa inicial de diligências), previamente à execução das etapas seguintes "
+            f"e à entrega definitiva do Relatório Circunstanciado e das mídias coletadas."
         )
 
     clausulas = [
@@ -1438,17 +1461,26 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             f"zelo profissional na busca dos fatos, sem garantir o desfecho específico desejado pelo CONTRATANTE."
         ),
         (
-            "CLÁUSULA 2ª - DO PRAZO DE EXECUÇÃO E ENTREGA",
-            f"Os serviços ora contratados serão executados no prazo estimado de {prazo}, contados a "
-            f"partir da confirmação do pagamento da primeira parcela (sinal) e do fornecimento das "
-            f"informações iniciais indispensáveis pelo CONTRATANTE.\n"
-            f"Parágrafo Único: Ao término das diligências, o CONTRATADO entregará ao CONTRATANTE um "
+            "CLÁUSULA 2ª - DAS DIÁRIAS, PRAZO AJUSTÁVEL E ENTREGA",
+            f"Os serviços serão executados no formato ajustado de {diarias_ativas}, dentro do prazo "
+            f"estipulado de {prazo}, com turno de referência de {carga_diaria}, contados a partir da "
+            f"confirmação do pagamento da primeira parcela (sinal) e do fornecimento das informações "
+            f"iniciais indispensáveis pelo CONTRATANTE.\n"
+            f"Parágrafo Primeiro: Tanto o prazo de execução/entrega quanto a quantidade e a alternância "
+            f"das diárias poderão ser alterados, prorrogados, antecipados ou adequados conforme a "
+            f"necessidade específica de cada caso e a conveniência das partes, mediante acordo formal "
+            f"prévio (inclusive por registro escrito ou mensagem eletrônica) e eventual ajuste proporcional "
+            f"de honorários e custos operacionais.\n"
+            f"Parágrafo Segundo: A distribuição dos dias de campo entre semanas, dias úteis ou fins de "
+            f"semana observará a dinâmica do caso e o sigilo operacional, podendo a entrega ocorrer "
+            f"antecipadamente caso o objetivo seja atingido antes do término das diárias ou do prazo.\n"
+            f"Parágrafo Terceiro: Ao término das diligências, o CONTRATADO entregará ao CONTRATANTE um "
             f"Relatório Circunstanciado e Factual contendo o registro objetivo das apurações realizadas, "
             f"acompanhado dos respectivos anexos (registros fotográficos, vídeos ou documentos obtidos "
             f"licitamente), conforme o art. 9º da Lei nº 13.432/2017."
         ),
         (
-            "CLÁUSULA 3ª - DOS HONORÁRIOS, FORMA DE PAGAMENTO E NOTA FISCAL",
+            "CLÁUSULA 3ª - DOS HONORÁRIOS, FORMA DE PAGAMENTO, LOGÍSTICA E NOTA FISCAL",
             f"{bloco_valores}\n"
             f"Parágrafo Primeiro: Os pagamentos deverão ser efetuados via transferência bancária ou PIX "
             f"para a chave 19989317739, servindo o comprovante bancário como recibo.\n"
@@ -1457,10 +1489,13 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             f"honorários recebidos. Caso o CONTRATANTE seja Pessoa Jurídica sujeita a retenções tributárias "
             f"na fonte (INSS, IRRF ou ISS), os respectivos encargos deverão ser acrescidos ou informados "
             f"previamente para preservação do valor líquido ajustado.\n"
-            f"Parágrafo Terceiro: Eventuais despesas extraordinárias não previstas no escopo inicial "
-            f"(tais como viagens intermunicipais/interestaduais, pedágios de longa distância, hospedagens "
-            f"ou emissão de certidões cartorárias onerosas) somente serão realizadas mediante autorização "
-            f"prévia do CONTRATANTE e reembolsadas mediante apresentação de comprovantes."
+            f"Parágrafo Terceiro: Os custos operacionais ordinários da praça/escopo cotado integram o "
+            f"orçamento ajustado. Eventuais despesas extraordinárias ou decorrentes de alterações de "
+            f"prazo, cronograma ou diárias solicitadas pelo CONTRATANTE (tais como diárias adicionais, "
+            f"deslocamentos intermunicipais/interestaduais extras, quilometragem excedente, pedágios ou "
+            f"estacionamentos adicionais, hospedagens fora da base ou emissão de certidões cartorárias "
+            f"onerosas) serão comunicadas previamente ao CONTRATANTE e reembolsadas ou quitadas mediante "
+            f"comprovação."
         ),
         (
             "CLÁUSULA 4ª - DA LEGALIDADE E LIMITES DA ATUAÇÃO",
@@ -1486,12 +1521,16 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             "requisição judicial ou exercício regular de direito em processo judicial ou administrativo."
         ),
         (
-            "CLÁUSULA 6ª - DA RESCISÃO CONTRATUAL",
+            "CLÁUSULA 6ª - DA RESCISÃO CONTRATUAL E INADIMPLEMENTO",
             "O presente contrato poderá ser rescindido por qualquer das partes mediante comunicação formal "
             "por escrito (inclusive por e-mail ou aplicativo de mensagens registrado neste contrato):\n"
             "• Por desistência do CONTRATANTE: Caso o CONTRATANTE desista da investigação após o início "
-            "dos trabalhos, o valor pago a título de sinal (50%) não será restituído, destinando-se à "
-            "remuneração das horas técnicas já empregadas, planejamento operacional e mobilização;\n"
+            "dos trabalhos ou mobilização logística, o valor pago a título de sinal (50%) não será "
+            "restituído, destinando-se à remuneração das diligências executadas, reservas operacionais e "
+            "planejamento;\n"
+            "• Por atraso da segunda parcela: O atraso no pagamento do saldo remanescente autoriza o "
+            "CONTRATADO a suspender temporariamente as diligências até a regularização financeira, "
+            "prorrogando-se automaticamente o prazo de entrega na mesma proporção dos dias suspensos;\n"
             "• Por impossibilidade superveniente ou caso fortuito: Caso a execução se torne inviável por "
             "fato alheio à vontade das partes, o CONTRATADO prestará contas das diligências até então "
             "realizadas e entregará relatório parcial correspondente ao período trabalhado."
@@ -1682,7 +1721,9 @@ def gerar_contrato():
         "rep_rg": f.get("rep_rg", "").strip(),
         "alvo_bem": f.get("alvo_bem", "").strip(),
         "valor_total": f.get("valor_total", "").strip(),
-        "prazo_dias": f.get("prazo_dias", "").strip(),
+        "diarias_ativas": f.get("diarias_ativas", "7 diárias alternadas").strip(),
+        "prazo_dias": f.get("prazo_dias", "20 dias corridos").strip(),
+        "carga_diaria": f.get("carga_diaria", "até 8 horas por turno").strip(),
         "foro": f.get("foro", "Piracicaba/SP").strip(),
         "observacoes": f.get("observacoes_contrato", "").strip(),
     }
