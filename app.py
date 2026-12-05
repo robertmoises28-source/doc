@@ -1,8 +1,10 @@
 import io
+import json
 import os
 import re
+import secrets
 from datetime import datetime
-from flask import Flask, request, send_file, render_template_string
+from flask import Flask, request, send_file, render_template_string, redirect, url_for
 from PIL import Image as PILImage, ImageOps
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -10,6 +12,9 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 app = Flask(__name__)
+
+PASTA_DADOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+ARQUIVO_FILA = os.path.join(PASTA_DADOS, "fila_clientes.json")
 
 MODULOS = [
     "Trabalhista",
@@ -70,6 +75,49 @@ TEXTO_METODOLOGIA_PADRAO = (
     "matrizes sob guarda técnica para eventual exibição ou perícia judicial, caso "
     "requisitado pela autoridade competente."
 )
+
+
+def carregar_estado_fila() -> dict:
+    padrao = {"links": {}, "envios": []}
+    try:
+        os.makedirs(PASTA_DADOS, exist_ok=True)
+        if os.path.exists(ARQUIVO_FILA):
+            with open(ARQUIVO_FILA, "r", encoding="utf-8") as arq:
+                dados = json.load(arq)
+                if isinstance(dados, dict):
+                    dados.setdefault("links", {})
+                    dados.setdefault("envios", [])
+                    return dados
+    except Exception:
+        pass
+    return padrao
+
+
+def salvar_estado_fila(estado: dict) -> None:
+    try:
+        os.makedirs(PASTA_DADOS, exist_ok=True)
+        with open(ARQUIVO_FILA, "w", encoding="utf-8") as arq:
+            json.dump(estado, arq, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+def criar_link_formulario(modulo: str) -> str:
+    estado = carregar_estado_fila()
+    token = secrets.token_urlsafe(8)
+    estado["links"][token] = {
+        "modulo": modulo if modulo in MODULOS else "Trabalhista",
+        "criado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+        "usado": False,
+    }
+    salvar_estado_fila(estado)
+    return token
+
+
+def contar_pendentes_fila() -> int:
+    estado = carregar_estado_fila()
+    return sum(1 for item in estado.get("envios", []) if item.get("status") != "aplicado")
+
 
 HTML_BASE = """
 <!doctype html>
@@ -175,6 +223,12 @@ HTML_BASE = """
       font-size: 15px;
       font-weight: bold;
       color: #38bdf8;
+    }
+    .topbar-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
     }
     .card {
       background: #0e192d;
@@ -292,6 +346,133 @@ HTML_BASE = """
       text-decoration: none;
       font-size: 13px;
       border: 1px solid #334155;
+      cursor: pointer;
+    }
+    .btn-sec:hover {
+      background: #273549;
+    }
+    .btn-fila {
+      display: inline-block;
+      padding: 8px 13px;
+      border-radius: 6px;
+      background: #0c2742;
+      color: #7dd3fc;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: bold;
+      border: 1px solid #38bdf8;
+    }
+    .btn-fila:hover {
+      background: #103559;
+      color: #ffffff;
+    }
+    .btn-link-gerar {
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: #0c2742;
+      color: #7dd3fc;
+      border: 1px solid #38bdf8;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-link-gerar:hover {
+      background: #103559;
+      color: #ffffff;
+    }
+    .link-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 6px;
+      background: #08101e;
+      border: 1px solid #0284c7;
+    }
+    .link-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .link-row input {
+      flex: 1;
+      min-width: 240px;
+    }
+    .aviso-ok {
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: #082f49;
+      border: 1px solid #38bdf8;
+      color: #e0f2fe;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+    .fila-item {
+      background: #091222;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .fila-topo {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .fila-titulo {
+      font-size: 15px;
+      font-weight: bold;
+      color: #f8fafc;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: bold;
+      background: #0c2742;
+      color: #7dd3fc;
+      border: 1px solid #0284c7;
+    }
+    .badge.aplicado {
+      background: #14261c;
+      color: #86efac;
+      border-color: #16a34a;
+    }
+    .fila-meta {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 10px;
+    }
+    .fila-acoes {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .btn-usar {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 6px;
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-usar:hover {
+      background: #0369a1;
+    }
+    .btn-excluir {
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      font-size: 12px;
+      cursor: pointer;
     }
     @media (max-width: 780px) {
       .layout { flex-direction: column; }
@@ -310,6 +491,7 @@ HTML_BASE = """
 
       <div class="menu-label">Telas Principais</div>
       <a class="nav-btn {{ 'ativo' if aba == 'contratos' else '' }}" href="/contratos?modulo={{ modulo_atual | urlencode }}">CONTRATOS</a>
+      <a class="nav-btn {{ 'ativo' if aba == 'fila' else '' }}" href="/fila?modulo={{ modulo_atual | urlencode }}">ACESSAR FILA ({{ pendentes_fila }})</a>
       <a class="nav-btn {{ 'ativo' if aba == 'relatorios' else '' }}" href="/relatorios?modulo={{ modulo_atual | urlencode }}">RELATÓRIOS</a>
 
       <div class="menu-label">Módulos Operacionais</div>
@@ -321,11 +503,14 @@ HTML_BASE = """
     <main class="main">
       <div class="topbar">
         <div class="topbar-title">
-          A.I.C // {{ 'CONTRATOS' if aba == 'contratos' else 'RELATÓRIOS' }} // MÓDULO {{ modulo_atual | upper }}
+          A.I.C // {{ 'CONTRATOS' if aba == 'contratos' else ('FILA DE CLIENTES' if aba == 'fila' else 'RELATÓRIOS') }} // MÓDULO {{ modulo_atual | upper }}
         </div>
-        <div>
+        <div class="topbar-actions">
+          <a class="btn-fila" href="/fila?modulo={{ modulo_atual | urlencode }}">Acessar fila ({{ pendentes_fila }})</a>
           {% if aba == 'contratos' %}
             <a class="btn-sec" href="/relatorios?modulo={{ modulo_atual | urlencode }}">Ir para Relatórios</a>
+          {% elif aba == 'fila' %}
+            <a class="btn-sec" href="/contratos?modulo={{ modulo_atual | urlencode }}">Ir para Contratos</a>
           {% else %}
             <a class="btn-sec" href="/contratos?modulo={{ modulo_atual | urlencode }}">Ir para Contratos</a>
           {% endif %}
@@ -340,13 +525,33 @@ HTML_BASE = """
 """
 
 FORM_CONTRATOS = """
+{% if aviso_fila %}
+  <div class="aviso-ok">{{ aviso_fila }}</div>
+{% endif %}
+
+<div class="card">
+  <h3>Link de Cadastro para o Cliente</h3>
+  <p style="margin: 0 0 10px 0; font-size: 13px; color: #cbd5e1;">
+    Gere um link exclusivo para o cliente preencher apenas os dados cadastrais dele. Assim que ele enviar, o registro entra na sua fila.
+  </p>
+  <button type="button" class="btn-link-gerar" onclick="gerarLinkCliente()">Gerar link de formulário</button>
+
+  <div id="area-link-cliente" class="link-box" style="display: none;">
+    <label for="campo-link-cliente">Link gerado para envio ao cliente:</label>
+    <div class="link-row">
+      <input id="campo-link-cliente" type="text" readonly>
+      <button type="button" class="btn-sec" onclick="copiarLinkCliente()">Copiar link</button>
+    </div>
+  </div>
+</div>
+
 <form method="post" action="/gerar-contrato">
   <div class="card">
     <h3>Módulo Operacional</h3>
     <label for="modulo_contrato">Módulo</label>
     <select id="modulo_contrato" name="modulo">
       {% for m in modulos %}
-        <option value="{{ m }}" {{ 'selected' if m == modulo_atual else '' }}>{{ m }}</option>
+        <option value="{{ m }}" {{ 'selected' if m == dados_form.modulo else '' }}>{{ m }}</option>
       {% endfor %}
     </select>
   </div>
@@ -356,39 +561,39 @@ FORM_CONTRATOS = """
     <div class="grid-2">
       <div>
         <label for="razao_social">Razão Social da Empresa / Nome Completo</label>
-        <input id="razao_social" type="text" name="razao_social" required>
+        <input id="razao_social" type="text" name="razao_social" value="{{ dados_form.razao_social }}" required>
       </div>
       <div>
         <label for="cnpj_cpf">CNPJ / CPF</label>
-        <input id="cnpj_cpf" type="text" name="cnpj_cpf">
+        <input id="cnpj_cpf" type="text" name="cnpj_cpf" value="{{ dados_form.cnpj_cpf }}">
       </div>
       <div>
         <label for="inscricao_estadual">Inscrição Estadual (se aplicável)</label>
-        <input id="inscricao_estadual" type="text" name="inscricao_estadual">
+        <input id="inscricao_estadual" type="text" name="inscricao_estadual" value="{{ dados_form.inscricao_estadual }}">
       </div>
       <div>
         <label for="logradouro">Sede / Logradouro e Número (Rua/Av., nº)</label>
-        <input id="logradouro" type="text" name="logradouro">
+        <input id="logradouro" type="text" name="logradouro" value="{{ dados_form.logradouro }}">
       </div>
       <div>
         <label for="bairro">Bairro</label>
-        <input id="bairro" type="text" name="bairro">
+        <input id="bairro" type="text" name="bairro" value="{{ dados_form.bairro }}">
       </div>
       <div>
         <label for="cidade_uf">Cidade / UF</label>
-        <input id="cidade_uf" type="text" name="cidade_uf" value="Piracicaba/SP">
+        <input id="cidade_uf" type="text" name="cidade_uf" value="{{ dados_form.cidade_uf or 'Piracicaba/SP' }}">
       </div>
       <div>
         <label for="cep">CEP</label>
-        <input id="cep" type="text" name="cep">
+        <input id="cep" type="text" name="cep" value="{{ dados_form.cep }}">
       </div>
       <div>
         <label for="telefone">Telefone / WhatsApp</label>
-        <input id="telefone" type="text" name="telefone">
+        <input id="telefone" type="text" name="telefone" value="{{ dados_form.telefone }}">
       </div>
       <div>
         <label for="email">E-mail</label>
-        <input id="email" type="email" name="email">
+        <input id="email" type="email" name="email" value="{{ dados_form.email }}">
       </div>
     </div>
   </div>
@@ -398,31 +603,31 @@ FORM_CONTRATOS = """
     <div class="grid-2">
       <div>
         <label for="rep_nome">Nome Completo do Representante Legal</label>
-        <input id="rep_nome" type="text" name="rep_nome">
+        <input id="rep_nome" type="text" name="rep_nome" value="{{ dados_form.rep_nome }}">
       </div>
       <div>
         <label for="rep_cargo">Cargo / Função (ex.: Diretor / Sócio-Administrador)</label>
-        <input id="rep_cargo" type="text" name="rep_cargo">
+        <input id="rep_cargo" type="text" name="rep_cargo" value="{{ dados_form.rep_cargo }}">
       </div>
       <div>
         <label for="rep_nacionalidade">Nacionalidade</label>
-        <input id="rep_nacionalidade" type="text" name="rep_nacionalidade" value="brasileiro(a)">
+        <input id="rep_nacionalidade" type="text" name="rep_nacionalidade" value="{{ dados_form.rep_nacionalidade or 'brasileiro(a)' }}">
       </div>
       <div>
         <label for="rep_estado_civil">Estado Civil</label>
-        <input id="rep_estado_civil" type="text" name="rep_estado_civil">
+        <input id="rep_estado_civil" type="text" name="rep_estado_civil" value="{{ dados_form.rep_estado_civil }}">
       </div>
       <div>
         <label for="rep_profissao">Profissão</label>
-        <input id="rep_profissao" type="text" name="rep_profissao">
+        <input id="rep_profissao" type="text" name="rep_profissao" value="{{ dados_form.rep_profissao }}">
       </div>
       <div>
         <label for="rep_cpf">CPF do Representante</label>
-        <input id="rep_cpf" type="text" name="rep_cpf">
+        <input id="rep_cpf" type="text" name="rep_cpf" value="{{ dados_form.rep_cpf }}">
       </div>
       <div>
         <label for="rep_rg">RG do Representante</label>
-        <input id="rep_rg" type="text" name="rep_rg">
+        <input id="rep_rg" type="text" name="rep_rg" value="{{ dados_form.rep_rg }}">
       </div>
     </div>
   </div>
@@ -432,29 +637,330 @@ FORM_CONTRATOS = """
     <div class="grid-2">
       <div>
         <label for="alvo_bem">Nome / Identificação do(s) Investigado(s) ou Bem</label>
-        <input id="alvo_bem" type="text" name="alvo_bem" required>
+        <input id="alvo_bem" type="text" name="alvo_bem" value="{{ dados_form.alvo_bem }}" required>
       </div>
       <div>
         <label for="valor_total">Valor Total Líquido R$ (ex.: 2200.00)</label>
-        <input id="valor_total" type="text" name="valor_total">
+        <input id="valor_total" type="text" name="valor_total" value="{{ dados_form.valor_total }}">
       </div>
       <div>
         <label for="prazo_dias">Prazo (ex.: 5 dias úteis)</label>
-        <input id="prazo_dias" type="text" name="prazo_dias" value="5 dias úteis">
+        <input id="prazo_dias" type="text" name="prazo_dias" value="{{ dados_form.prazo_dias or '5 dias úteis' }}">
       </div>
       <div>
         <label for="foro">Foro / Comarca</label>
-        <input id="foro" type="text" name="foro" value="Piracicaba/SP">
+        <input id="foro" type="text" name="foro" value="{{ dados_form.foro or 'Piracicaba/SP' }}">
       </div>
     </div>
     <div style="margin-top: 12px;">
       <label for="observacoes_contrato">Disposições / Observações Adicionais (opcional)</label>
-      <textarea id="observacoes_contrato" name="observacoes_contrato" rows="3" placeholder="Opcional: adicione condições extras se necessário..."></textarea>
+      <textarea id="observacoes_contrato" name="observacoes_contrato" rows="3" placeholder="Opcional: adicione condições extras se necessário...">{{ dados_form.observacoes_contrato }}</textarea>
     </div>
   </div>
 
   <button class="btn-submit" type="submit">SALVAR E GERAR CONTRATO EM PDF</button>
 </form>
+
+<script>
+  async function gerarLinkCliente() {
+    const sel = document.getElementById("modulo_contrato");
+    const modulo = sel ? sel.value : "Trabalhista";
+    const resp = await fetch("/api/gerar-link-formulario", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modulo })
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const area = document.getElementById("area-link-cliente");
+    const input = document.getElementById("campo-link-cliente");
+    input.value = data.url;
+    area.style.display = "block";
+  }
+
+  function copiarLinkCliente() {
+    const input = document.getElementById("campo-link-cliente");
+    if (!input || !input.value) return;
+    navigator.clipboard.writeText(input.value).catch(() => {
+      input.select();
+      document.execCommand("copy");
+    });
+  }
+</script>
+"""
+
+TELA_FILA = """
+<div class="card">
+  <h3>Fila de Formulários Enviados pelos Clientes</h3>
+  {% if envios %}
+    {% for item in envios %}
+      <div class="fila-item">
+        <div class="fila-topo">
+          <div class="fila-titulo">{{ item.dados.razao_social or 'Cliente sem nome' }}</div>
+          <span class="badge {{ 'aplicado' if item.status == 'aplicado' else '' }}">
+            {{ 'APLICADO NO CONTRATO' if item.status == 'aplicado' else 'AGUARDANDO CONTRATO' }}
+          </span>
+        </div>
+        <div class="fila-meta">
+          Enviado em: {{ item.enviado_em }} | Módulo: {{ item.dados.modulo }} | CPF/CNPJ: {{ item.dados.cnpj_cpf or '-' }} | Alvo/Bem: {{ item.dados.alvo_bem or '-' }}
+        </div>
+        <div class="fila-acoes">
+          <form method="post" action="/fila/{{ item.id }}/usar" style="margin: 0;">
+            <button type="submit" class="btn-usar">Usar no contrato</button>
+          </form>
+          <form method="post" action="/fila/{{ item.id }}/excluir" style="margin: 0;">
+            <button type="submit" class="btn-excluir">Remover</button>
+          </form>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p style="margin: 0; font-size: 13px; color: #94a3b8;">
+      Nenhum formulário enviado pelo cliente até o momento. Gere um link na tela de Contratos para compartilhar.
+    </p>
+  {% endif %}
+</div>
+"""
+
+FORM_CLIENTE_PUBLICO = """
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A.I.C // Formulário de Cadastro do Contratante</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #070d19;
+      color: #e2e8f0;
+      padding: 20px;
+    }
+    .box {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .header {
+      background: #0e192d;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 18px;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+    .sigla {
+      font-size: 24px;
+      font-weight: bold;
+      color: #38bdf8;
+      letter-spacing: 2px;
+    }
+    .sub {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 4px;
+    }
+    .card {
+      background: #0e192d;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h3 {
+      margin: 0 0 12px 0;
+      font-size: 14px;
+      color: #7dd3fc;
+      text-transform: uppercase;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 8px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 4px;
+    }
+    input {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 6px;
+      border: 1px solid #293b56;
+      background: #08101e;
+      color: #f8fafc;
+      font-size: 14px;
+    }
+    .btn-enviar {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 8px;
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-enviar:hover {
+      background: #0369a1;
+    }
+    @media (max-width: 680px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="header">
+      <div class="sigla">A.I.C</div>
+      <div class="sub">AGÊNCIA DE INVESTIGAÇÃO CHARLIE // FORMULÁRIO CADASTRAL DO CONTRATANTE</div>
+    </div>
+
+    <form method="post" action="/f/{{ token }}">
+      <div class="card">
+        <h3>1. Dados da Contratante (Empresa ou Pessoa Física)</h3>
+        <div class="grid-2">
+          <div>
+            <label for="razao_social">Razão Social da Empresa / Nome Completo</label>
+            <input id="razao_social" type="text" name="razao_social" required>
+          </div>
+          <div>
+            <label for="cnpj_cpf">CNPJ / CPF</label>
+            <input id="cnpj_cpf" type="text" name="cnpj_cpf" required>
+          </div>
+          <div>
+            <label for="inscricao_estadual">Inscrição Estadual (se aplicável)</label>
+            <input id="inscricao_estadual" type="text" name="inscricao_estadual">
+          </div>
+          <div>
+            <label for="logradouro">Sede / Logradouro e Número (Rua/Av., nº)</label>
+            <input id="logradouro" type="text" name="logradouro" required>
+          </div>
+          <div>
+            <label for="bairro">Bairro</label>
+            <input id="bairro" type="text" name="bairro" required>
+          </div>
+          <div>
+            <label for="cidade_uf">Cidade / UF</label>
+            <input id="cidade_uf" type="text" name="cidade_uf" value="Piracicaba/SP" required>
+          </div>
+          <div>
+            <label for="cep">CEP</label>
+            <input id="cep" type="text" name="cep">
+          </div>
+          <div>
+            <label for="telefone">Telefone / WhatsApp</label>
+            <input id="telefone" type="text" name="telefone" required>
+          </div>
+          <div>
+            <label for="email">E-mail</label>
+            <input id="email" type="email" name="email" required>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>2. Representante Legal (se Pessoa Jurídica)</h3>
+        <div class="grid-2">
+          <div>
+            <label for="rep_nome">Nome Completo do Representante Legal</label>
+            <input id="rep_nome" type="text" name="rep_nome">
+          </div>
+          <div>
+            <label for="rep_cargo">Cargo / Função (ex.: Diretor / Sócio-Administrador)</label>
+            <input id="rep_cargo" type="text" name="rep_cargo">
+          </div>
+          <div>
+            <label for="rep_nacionalidade">Nacionalidade</label>
+            <input id="rep_nacionalidade" type="text" name="rep_nacionalidade" value="brasileiro(a)">
+          </div>
+          <div>
+            <label for="rep_estado_civil">Estado Civil</label>
+            <input id="rep_estado_civil" type="text" name="rep_estado_civil">
+          </div>
+          <div>
+            <label for="rep_profissao">Profissão</label>
+            <input id="rep_profissao" type="text" name="rep_profissao">
+          </div>
+          <div>
+            <label for="rep_cpf">CPF do Representante</label>
+            <input id="rep_cpf" type="text" name="rep_cpf">
+          </div>
+          <div>
+            <label for="rep_rg">RG do Representante</label>
+            <input id="rep_rg" type="text" name="rep_rg">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>3. Identificação Inicial do Caso</h3>
+        <label for="alvo_bem">Nome / Identificação do(s) Investigado(s) ou Bem</label>
+        <input id="alvo_bem" type="text" name="alvo_bem" required>
+      </div>
+
+      <button class="btn-enviar" type="submit">ENVIAR DADOS</button>
+    </form>
+  </div>
+</body>
+</html>
+"""
+
+CONFIRMADO_CLIENTE_PUBLICO = """
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A.I.C // Dados Recebidos</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #070d19;
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .box {
+      max-width: 520px;
+      background: #0e192d;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 24px;
+      text-align: center;
+    }
+    .sigla {
+      font-size: 24px;
+      font-weight: bold;
+      color: #38bdf8;
+      letter-spacing: 2px;
+      margin-bottom: 10px;
+    }
+    p {
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="sigla">A.I.C</div>
+    <h3>Dados cadastrais enviados com sucesso</h3>
+    <p>Suas informações foram registradas com sigilo. Em breve a equipe dará andamento à elaboração do contrato.</p>
+  </div>
+</body>
+</html>
 """
 
 FORM_RELATORIOS = """
@@ -616,6 +1122,45 @@ COR_DESTAQUE = colors.HexColor("#0369a1")
 COR_FUNDO_CAB = colors.HexColor("#f1f5f9")
 COR_BORDA = colors.HexColor("#cbd5e1")
 COR_TEXTO_SUAVE = colors.HexColor("#475569")
+
+
+def dados_contrato_padrao(modulo: str = "Trabalhista") -> dict:
+    return {
+        "modulo": modulo if modulo in MODULOS else "Trabalhista",
+        "razao_social": "",
+        "cnpj_cpf": "",
+        "inscricao_estadual": "",
+        "logradouro": "",
+        "bairro": "",
+        "cidade_uf": "Piracicaba/SP",
+        "cep": "",
+        "telefone": "",
+        "email": "",
+        "rep_nome": "",
+        "rep_cargo": "",
+        "rep_nacionalidade": "brasileiro(a)",
+        "rep_estado_civil": "",
+        "rep_profissao": "",
+        "rep_cpf": "",
+        "rep_rg": "",
+        "alvo_bem": "",
+        "valor_total": "",
+        "prazo_dias": "5 dias úteis",
+        "foro": "Piracicaba/SP",
+        "observacoes_contrato": "",
+    }
+
+
+def render_pagina_principal(aba: str, modulo: str, conteudo: str):
+    modulo_validado = modulo if modulo in MODULOS else "Trabalhista"
+    return render_template_string(
+        HTML_BASE,
+        aba=aba,
+        modulo_atual=modulo_validado,
+        modulos=MODULOS,
+        pendentes_fila=contar_pendentes_fila(),
+        conteudo=conteudo,
+    )
 
 
 def data_extenso_br(dt: datetime) -> str:
@@ -943,33 +1488,134 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
 @app.route("/", methods=["GET"])
 def raiz():
     modulo = request.args.get("modulo", "Trabalhista")
-    if modulo not in MODULOS:
-        modulo = "Trabalhista"
-    miolo = render_template_string(FORM_CONTRATOS, modulos=MODULOS, modulo_atual=modulo)
-    return render_template_string(HTML_BASE, aba="contratos", modulo_atual=modulo, modulos=MODULOS, conteudo=miolo)
+    miolo = render_template_string(
+        FORM_CONTRATOS,
+        modulos=MODULOS,
+        dados_form=dados_contrato_padrao(modulo),
+        aviso_fila="",
+    )
+    return render_pagina_principal("contratos", modulo, miolo)
 
 
 @app.route("/contratos", methods=["GET"])
 def tela_contratos():
     modulo = request.args.get("modulo", "Trabalhista")
-    if modulo not in MODULOS:
-        modulo = "Trabalhista"
-    miolo = render_template_string(FORM_CONTRATOS, modulos=MODULOS, modulo_atual=modulo)
-    return render_template_string(HTML_BASE, aba="contratos", modulo_atual=modulo, modulos=MODULOS, conteudo=miolo)
+    miolo = render_template_string(
+        FORM_CONTRATOS,
+        modulos=MODULOS,
+        dados_form=dados_contrato_padrao(modulo),
+        aviso_fila="",
+    )
+    return render_pagina_principal("contratos", modulo, miolo)
+
+
+@app.route("/api/gerar-link-formulario", methods=["POST"])
+def api_gerar_link_formulario():
+    corpo = request.get_json(silent=True) or {}
+    modulo = corpo.get("modulo", "Trabalhista")
+    token = criar_link_formulario(modulo)
+    url_completa = url_for("formulario_cliente", token=token, _external=True)
+    return {"token": token, "url": url_completa}
+
+
+@app.route("/f/<token>", methods=["GET", "POST"])
+def formulario_cliente(token: str):
+    estado = carregar_estado_fila()
+    link_info = estado.get("links", {}).get(token)
+    if not link_info:
+        return "<h3>Link de formulário inválido ou expirado.</h3>", 404
+
+    if request.method == "POST":
+        f = request.form
+        registro = {
+            "id": secrets.token_hex(6),
+            "token": token,
+            "enviado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "status": "pendente",
+            "dados": {
+                "modulo": link_info.get("modulo", "Trabalhista"),
+                "razao_social": f.get("razao_social", "").strip(),
+                "cnpj_cpf": f.get("cnpj_cpf", "").strip(),
+                "inscricao_estadual": f.get("inscricao_estadual", "").strip(),
+                "logradouro": f.get("logradouro", "").strip(),
+                "bairro": f.get("bairro", "").strip(),
+                "cidade_uf": f.get("cidade_uf", "Piracicaba/SP").strip(),
+                "cep": f.get("cep", "").strip(),
+                "telefone": f.get("telefone", "").strip(),
+                "email": f.get("email", "").strip(),
+                "rep_nome": f.get("rep_nome", "").strip(),
+                "rep_cargo": f.get("rep_cargo", "").strip(),
+                "rep_nacionalidade": f.get("rep_nacionalidade", "brasileiro(a)").strip(),
+                "rep_estado_civil": f.get("rep_estado_civil", "").strip(),
+                "rep_profissao": f.get("rep_profissao", "").strip(),
+                "rep_cpf": f.get("rep_cpf", "").strip(),
+                "rep_rg": f.get("rep_rg", "").strip(),
+                "alvo_bem": f.get("alvo_bem", "").strip(),
+            },
+        }
+        estado["envios"].insert(0, registro)
+        estado["links"][token]["usado"] = True
+        salvar_estado_fila(estado)
+        return render_template_string(CONFIRMADO_CLIENTE_PUBLICO)
+
+    return render_template_string(FORM_CLIENTE_PUBLICO, token=token)
+
+
+@app.route("/fila", methods=["GET"])
+def tela_fila():
+    modulo = request.args.get("modulo", "Trabalhista")
+    estado = carregar_estado_fila()
+    miolo = render_template_string(TELA_FILA, envios=estado.get("envios", []))
+    return render_pagina_principal("fila", modulo, miolo)
+
+
+@app.route("/fila/<item_id>/usar", methods=["POST"])
+def usar_item_fila(item_id: str):
+    estado = carregar_estado_fila()
+    selecionado = None
+    for item in estado.get("envios", []):
+        if item.get("id") == item_id:
+            item["status"] = "aplicado"
+            selecionado = item
+            break
+    salvar_estado_fila(estado)
+
+    if not selecionado:
+        return redirect(url_for("tela_fila"))
+
+    d = selecionado.get("dados", {})
+    form_preenchido = dados_contrato_padrao(d.get("modulo", "Trabalhista"))
+    for chave in form_preenchido:
+        if chave in d and d[chave] is not None:
+            form_preenchido[chave] = d[chave]
+
+    miolo = render_template_string(
+        FORM_CONTRATOS,
+        modulos=MODULOS,
+        dados_form=form_preenchido,
+        aviso_fila=f"Dados de '{form_preenchido['razao_social'] or 'Cliente'}' transferidos para o contrato.",
+    )
+    return render_pagina_principal("contratos", form_preenchido["modulo"], miolo)
+
+
+@app.route("/fila/<item_id>/excluir", methods=["POST"])
+def excluir_item_fila(item_id: str):
+    estado = carregar_estado_fila()
+    estado["envios"] = [item for item in estado.get("envios", []) if item.get("id") != item_id]
+    salvar_estado_fila(estado)
+    return redirect(url_for("tela_fila"))
 
 
 @app.route("/relatorios", methods=["GET"])
 def tela_relatorios():
     modulo = request.args.get("modulo", "Trabalhista")
-    if modulo not in MODULOS:
-        modulo = "Trabalhista"
     miolo = render_template_string(
         FORM_RELATORIOS,
         modulos=MODULOS,
-        modulo_atual=modulo,
+        modulo_atual=modulo if modulo in MODULOS else "Trabalhista",
         texto_padrao=TEXTO_PADRAO_RELATO,
     )
-    return render_template_string(HTML_BASE, aba="relatorios", modulo_atual=modulo, modulos=MODULOS, conteudo=miolo)
+    return render_pagina_principal("relatorios", modulo, miolo)
 
 
 @app.route("/gerar-contrato", methods=["POST"])
@@ -1135,7 +1781,7 @@ def renderizar_pdf_relatorio(
         c.drawString(
             m_esq,
             altura - 42,
-            "Investigação Particular Profissional | Tel: (19) 99025-6320 | E-mail: charlie.investigacaosp@gmail.com",
+            "Investigação Particular Profissional  |  Tel: (19) 99025-6320  |  E-mail: charlie.investigacaosp@gmail.com",
         )
 
         prot_txt = f"PROTOCOLO: {protocolo}"
@@ -1169,7 +1815,6 @@ def renderizar_pdf_relatorio(
         c.drawRightString(largura - m_dir, 22, f"Página {pag_atual} de {tot_lbl}")
         c.setFillColor(colors.black)
 
-    # Título de seção limpo (sem faixa preta), com linha fina inferior
     def desenhar_titulo_secao(y_pos: float, titulo_sec: str) -> float:
         c.setFillColor(COR_PRIMARIA)
         c.setFont("Helvetica-Bold", 10.0)
@@ -1201,7 +1846,7 @@ def renderizar_pdf_relatorio(
     c.drawCentredString(
         largura / 2.0,
         y,
-        "Instrumento Técnico Informativo nos termos do art. 9º da Lei Federal nº 13.432/2017 | Normas ABNT NBR 14724 / NBR 6024",
+        "Instrumento Técnico Informativo nos termos do art. 9º da Lei Federal nº 13.432/2017  |  Normas ABNT NBR 14724 / NBR 6024",
     )
     y -= 13
     c.setFillColor(COR_DESTAQUE)
@@ -1209,7 +1854,7 @@ def renderizar_pdf_relatorio(
     c.drawCentredString(
         largura / 2.0,
         y,
-        f"Natureza da Diligência: {modulo.upper()} | Protocolo Interno: {protocolo}",
+        f"Natureza da Diligência: {modulo.upper()}   |   Protocolo Interno: {protocolo}",
     )
     y -= 18
 
@@ -1316,7 +1961,6 @@ def renderizar_pdf_relatorio(
         c, TEXTO_METODOLOGIA_PADRAO, m_esq, y, util_w, 14.5, "Helvetica", 10.0, 28.0, m_inf, nova_pag
     )
 
-    # 5 PRANCHAS DE EVIDÊNCIAS FOTOGRÁFICAS (2 fotos uma embaixo da outra por folha, sem faixas pretas)
     if fotos_preparadas:
         slot_w = util_w
         alt_barra_foto = 16.0
@@ -1336,7 +1980,6 @@ def renderizar_pdf_relatorio(
 
             par = fotos_preparadas[idx : idx + 2]
             for titulo_reg, legenda, reader, w_px, h_px in par:
-                # Cabeçalho limpo de cada foto (sem faixa escura)
                 y_bar_b = y_cursor - alt_barra_foto
                 c.setFillColor(COR_FUNDO_CAB)
                 c.setStrokeColor(COR_BORDA)
@@ -1346,7 +1989,6 @@ def renderizar_pdf_relatorio(
                 c.setFont("Helvetica-Bold", 8.5)
                 c.drawString(m_esq + 6, y_cursor - 11.0, titulo_reg)
 
-                # Caixa padrão da imagem (largura total da folha)
                 y_img_b = y_bar_b - alt_caixa_img
                 c.setFillColor(colors.white)
                 c.setStrokeColor(COR_BORDA)
@@ -1363,7 +2005,6 @@ def renderizar_pdf_relatorio(
                 y_img = y_img_b + (alt_caixa_img - draw_h) / 2.0
                 c.drawImage(reader, x_img, y_img, width=draw_w, height=draw_h)
 
-                # Caixa de legenda abaixo da imagem
                 y_leg_b = y_img_b - alt_caixa_leg
                 c.setFillColor(COR_FUNDO_CAB)
                 c.setStrokeColor(COR_BORDA)
@@ -1380,7 +2021,6 @@ def renderizar_pdf_relatorio(
 
                 y_cursor = y_leg_b - espaco_entre_fotos
 
-    # Página final dedicada ao encerramento e assinatura do detetive responsável
     y_fim = nova_pag()
     y_fim -= 24.0
     c.setFillColor(colors.black)
@@ -1411,7 +2051,7 @@ def renderizar_pdf_relatorio(
 
     c.setFillColor(COR_TEXTO_SUAVE)
     c.setFont("Helvetica", 9.0)
-    c.drawCentredString(largura / 2.0, y_fim, "Detetive Particular Responsável | Lei nº 13.432/2017")
+    c.drawCentredString(largura / 2.0, y_fim, "Detetive Particular Responsável  |  Lei nº 13.432/2017")
     y_fim -= 12.0
     c.drawCentredString(largura / 2.0, y_fim, "A.I.C - Agência de Investigação Charlie | CPF: 333.356.558-77 | IM: 687906")
 
