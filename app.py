@@ -62,7 +62,15 @@ NOME_COOKIE_ADMIN = "aic_admin_sessao"
 
 ESTADO_LOCK = threading.Lock()
 
+MODULOS_SEM_CAMPO = {
+    "Levantamento de Dados",
+    "Pesquisa de Antecedentes",
+    "Antecedentes Criminais",
+}
+
 MODULOS = [
+    "Levantamento de Dados",
+    "Pesquisa de Antecedentes",
     "Trabalhista",
     "Conjugal",
     "Paradeiro de Pessoas e Bens",
@@ -71,6 +79,8 @@ MODULOS = [
 ]
 
 CODIGOS_MODULO = {
+    "Levantamento de Dados": "LDAT",
+    "Pesquisa de Antecedentes": "PANT",
     "Trabalhista": "TRAB",
     "Conjugal": "CONJ",
     "Paradeiro de Pessoas e Bens": "PARA",
@@ -79,6 +89,14 @@ CODIGOS_MODULO = {
 }
 
 DESCRICAO_MODULO_CONTRATO = {
+    "Levantamento de Dados": (
+        "levantamento documental, cadastral e de informações em fontes públicas e bases lícitas "
+        "sem execução de trabalho de campo, com prazo de entrega de 48 horas"
+    ),
+    "Pesquisa de Antecedentes": (
+        "pesquisa e consolidação de antecedentes em fontes públicas e registros lícitos "
+        "sem execução de trabalho de campo, com prazo de entrega de 48 horas"
+    ),
     "Trabalhista": (
         "diligências técnicas de investigação privada em âmbito trabalhista, incluindo "
         "acompanhamento de campo (campana), verificação de atividades laborais paralelas, "
@@ -93,8 +111,8 @@ DESCRICAO_MODULO_CONTRATO = {
         "mediante consulta a fontes lícitas e observação de campo"
     ),
     "Antecedentes Criminais": (
-        "levantamento e consolidação de informações públicas e registros lícitos pertinentes "
-        "ao escopo solicitado pelo CONTRATANTE"
+        "pesquisa e consolidação de antecedentes em fontes públicas e registros lícitos "
+        "sem necessidade de trabalho de campo, com prazo de entrega de 48 horas"
     ),
     "Investigação Social": (
         "diligências técnicas de investigação social e verificação factual de idoneidade, "
@@ -167,6 +185,10 @@ COR_DESTAQUE = colors.HexColor("#0369a1")
 COR_FUNDO_CAB = colors.HexColor("#f1f5f9")
 COR_BORDA = colors.HexColor("#cbd5e1")
 COR_TEXTO_SUAVE = colors.HexColor("#475569")
+
+
+def eh_servico_sem_campo(modulo: str | None) -> bool:
+    return (modulo or "").strip() in MODULOS_SEM_CAMPO
 
 
 def normalizar_texto(texto: str) -> str:
@@ -534,6 +556,41 @@ def calcular_orcamento_oculto(
     uf: str = "SP",
     dias_campo: int = 7,
 ) -> dict:
+    modulo_limpo = modulo if modulo in MODULOS else "Investigação Social"
+
+    if eh_servico_sem_campo(modulo_limpo):
+        total_fixo = 500.00
+        sinal_50 = round(total_fixo * 0.50, 2)
+        restante_50 = round(total_fixo - sinal_50, 2)
+        return {
+            "cliente": (nome_razao or "").strip(),
+            "modulo": modulo_limpo,
+            "operacao": f"{modulo_limpo} (Sem trabalho de campo)",
+            "sem_campo": True,
+            "cidade": (cidade or "Remoto / Digital").strip() or "Remoto / Digital",
+            "uf": normalizar_uf(uf or "SP"),
+            "bairro": (bairro or "").strip(),
+            "local": "Atendimento digital / sem deslocamento de campo",
+            "prazo_dias": "48 horas",
+            "dias_prazo": 2,
+            "horas_liberacao": 48,
+            "dias_campo": 0,
+            "valor_numerico": total_fixo,
+            "investimento": formatar_brl(total_fixo),
+            "sinal_50": sinal_50,
+            "restante_50": restante_50,
+            "pagamento": (
+                f"50% na contratação ({formatar_brl(sinal_50)}) + 50% na entrega ({formatar_brl(restante_50)})"
+            ),
+            "validade": "5 dias corridos",
+            "incluso": [
+                "Consulta e consolidação em fontes públicas e registros lícitos",
+                "Sem necessidade de trabalho de campo",
+                "Entrega do resultado em até 48 horas",
+            ],
+            "calculado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+        }
+
     cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
     uf_limpa = normalizar_uf(uf)
     bairro_limpo = (bairro or "").strip()
@@ -547,8 +604,6 @@ def calcular_orcamento_oculto(
     fora_de_sp = bool(uf_limpa) and uf_limpa != "SP"
     dist_ida = float(rota.get("km_ida") or 0.0)
     consumo = 9.1
-    qtd_pedagios = int(rota.get("qtd_pedagios") or 0)
-    valor_pedagio_un = float(rota.get("valor_pedagio_un") or 0.0)
     pedagio_ida_volta = float(rota.get("pedagio_ida_volta") or 0.0)
 
     horas_dia = 8.0
@@ -605,14 +660,16 @@ def calcular_orcamento_oculto(
 
     return {
         "cliente": (nome_razao or "").strip(),
-        "modulo": modulo if modulo in MODULOS else "Investigação Social",
+        "modulo": modulo_limpo,
         "operacao": "Investigação e Monitoramento de Campo",
+        "sem_campo": False,
         "cidade": cidade_limpa,
         "uf": uf_limpa,
         "bairro": bairro_limpo,
         "local": local_exibicao,
         "prazo_dias": prazo_txt,
         "dias_prazo": dias_prazo,
+        "horas_liberacao": dias_prazo * 24,
         "dias_campo": dias,
         "valor_numerico": round(total_comercial, 2),
         "investimento": formatar_brl(total_comercial),
@@ -699,7 +756,7 @@ def criar_novo_link_cliente() -> dict:
             "id": cid,
             "token": token,
             "nome_razao": "",
-            "modulo": "Investigação Social",
+            "modulo": "Levantamento de Dados",
             "criado_em": agora.strftime("%d/%m/%Y %H:%M"),
             "criado_em_iso": agora.isoformat(),
             "ultima_atualizacao": agora.strftime("%d/%m/%Y %H:%M"),
@@ -744,15 +801,23 @@ def obter_cliente_por_token(token: str) -> dict | None:
 def status_relatorio_cliente(cliente: dict, agora: datetime | None = None) -> dict:
     agora = agora or datetime.now()
     prop = cliente.get("proposta") or {}
-    dias_prazo = int(prop.get("dias_prazo") or 20)
+    sem_campo = bool(prop.get("sem_campo")) or eh_servico_sem_campo(prop.get("modulo"))
+    dias_prazo = int(prop.get("dias_prazo") or (2 if sem_campo else 20))
     inicio_iso = cliente.get("proposta_aceita_em_iso") or cliente.get("criado_em_iso")
     try:
         dt_inicio = datetime.fromisoformat(inicio_iso) if inicio_iso else agora
     except Exception:
         dt_inicio = agora
 
-    dt_liberacao = dt_inicio + timedelta(days=dias_prazo)
+    if sem_campo:
+        dt_liberacao = dt_inicio + timedelta(hours=48)
+        prazo_label = "48 horas"
+    else:
+        dt_liberacao = dt_inicio + timedelta(days=dias_prazo)
+        prazo_label = f"{dias_prazo} dias corridos"
+
     prazo_cumprido = agora >= dt_liberacao
+    horas_restantes = max(0, math.ceil(max(0.0, (dt_liberacao - agora).total_seconds()) / 3600.0))
     dias_restantes_prazo = max(0, (dt_liberacao - agora).days)
 
     relatorio_disponivel = bool(cliente.get("relatorio_arquivo")) and prazo_cumprido
@@ -766,7 +831,10 @@ def status_relatorio_cliente(cliente: dict, agora: datetime | None = None) -> di
             dias_restantes_7d = None
 
     return {
+        "sem_campo": sem_campo,
+        "prazo_label": prazo_label,
         "dias_prazo": dias_prazo,
+        "horas_restantes": horas_restantes,
         "data_liberacao_prevista": dt_liberacao.strftime("%d/%m/%Y %H:%M"),
         "prazo_cumprido": prazo_cumprido,
         "dias_restantes_prazo": dias_restantes_prazo,
@@ -967,15 +1035,37 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
         "Serviços de Investigação Particular, regido pelas cláusulas e condições seguintes:"
     )
 
-    modulo_upper = (dados.get("modulo") or "Trabalhista").upper()
+    modulo_atual = dados.get("modulo") or "Trabalhista"
+    modulo_upper = modulo_atual.upper()
+    sem_campo = eh_servico_sem_campo(modulo_atual)
     desc_modulo = DESCRICAO_MODULO_CONTRATO.get(
-        dados.get("modulo"),
+        modulo_atual,
         "diligências técnicas de investigação privada e coleta lícita de dados e informações",
     )
-    alvo = dados.get("alvo_bem") or "não informado"
-    diarias_ativas = dados.get("diarias_ativas") or "7 diárias alternadas"
-    prazo = dados.get("prazo_dias") or "20 dias corridos"
-    carga_diaria = dados.get("carga_diaria") or "até 8 horas por turno"
+
+    inv_nome = (dados.get("investigado_nome") or "").strip()
+    inv_tel = (dados.get("investigado_telefone") or "").strip()
+    inv_cpf = (dados.get("investigado_cpf") or "").strip()
+    partes_alvo = []
+    if inv_nome:
+        partes_alvo.append(f"Nome: {inv_nome}")
+    if inv_tel:
+        partes_alvo.append(f"Telefone: {inv_tel}")
+    if inv_cpf:
+        partes_alvo.append(f"CPF: {inv_cpf}")
+    if dados.get("alvo_bem") and not inv_nome:
+        partes_alvo.append(dados["alvo_bem"])
+    alvo = " | ".join(partes_alvo) if partes_alvo else "não informado"
+
+    if sem_campo:
+        diarias_ativas = "consulta documental/digital sem trabalho de campo"
+        prazo = "48 horas"
+        carga_diaria = "apuração remota em fontes públicas e registros lícitos"
+    else:
+        diarias_ativas = dados.get("diarias_ativas") or "7 diárias alternadas"
+        prazo = dados.get("prazo_dias") or "20 dias corridos"
+        carga_diaria = dados.get("carga_diaria") or "até 8 horas por turno"
+
     foro = dados.get("foro") or "Piracicaba/SP"
 
     valor_num = parse_valor_moeda(str(dados.get("valor_total") or ""))
@@ -987,20 +1077,16 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             f"total líquido de R$ {total_fmt}, a ser quitado da seguinte forma:\n"
             f"• Sinal (50%): O valor de R$ {metade_fmt} no ato da assinatura deste instrumento, a título "
             f"de início das operações, reservas logísticas e cobertura de custos mobilizados;\n"
-            f"• Saldo Remanescente (50%): O valor de R$ {metade_fmt} na metade do ciclo operacional "
-            f"(ou na conclusão da etapa inicial de diligências), previamente à execução das etapas "
-            f"seguintes e à entrega definitiva do Relatório Circunstanciado e das mídias coletadas."
+            f"• Saldo Remanescente (50%): O valor de R$ {metade_fmt} na conclusão da apuração ou na "
+            f"entrega do Relatório Circunstanciado."
         )
     else:
         total_raw = dados.get("valor_total") or "a combinar"
         bloco_valores = (
             f"Pelos serviços descritos na Cláusula 1ª, o CONTRATANTE pagará ao CONTRATADO o valor "
             f"total líquido de R$ {total_raw}, a ser quitado da seguinte forma:\n"
-            f"• Sinal (50%): 50% do valor ajustado no ato da assinatura deste instrumento, a título de "
-            f"início das operações, reservas logísticas e cobertura de custos mobilizados;\n"
-            f"• Saldo Remanescente (50%): 50% restantes na metade do ciclo operacional (ou na "
-            f"conclusão da etapa inicial de diligências), previamente à execução das etapas seguintes "
-            f"e à entrega definitiva do Relatório Circunstanciado e das mídias coletadas."
+            f"• Sinal (50%): 50% do valor ajustado no ato da assinatura deste instrumento;\n"
+            f"• Saldo Remanescente (50%): 50% restantes na entrega do Relatório Circunstanciado."
         )
 
     clausulas = [
@@ -1015,86 +1101,48 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             f"zelo profissional na busca dos fatos, sem garantir o desfecho específico desejado pelo CONTRATANTE."
         ),
         (
-            "CLÁUSULA 2ª - DAS DIÁRIAS, PRAZO AJUSTÁVEL E ENTREGA",
+            "CLÁUSULA 2ª - DO FORMATO, PRAZO DE ENTREGA E RELATÓRIO",
             f"Os serviços serão executados no formato ajustado de {diarias_ativas}, dentro do prazo "
-            f"estipulado de {prazo}, com turno de referência de {carga_diaria}, contados a partir da "
-            f"confirmação do pagamento da primeira parcela (sinal) e do fornecimento das informações "
-            f"iniciais indispensáveis pelo CONTRATANTE.\n"
-            f"Parágrafo Primeiro: Tanto o prazo de execução/entrega quanto a quantidade e a alternância "
-            f"das diárias poderão ser alterados, prorrogados, antecipados ou adequados conforme a "
-            f"necessidade específica de cada caso e a conveniência das partes, mediante acordo formal "
-            f"prévio (inclusive por registro escrito ou mensagem eletrônica) e eventual ajuste proporcional "
-            f"de honorários e custos operacionais.\n"
-            f"Parágrafo Segundo: A distribuição dos dias de campo entre semanas, dias úteis ou fins de "
-            f"semana observará a dinâmica do caso e o sigilo operacional, podendo a entrega ocorrer "
-            f"antecipadamente caso o objetivo seja atingido antes do término das diárias ou do prazo.\n"
-            f"Parágrafo Terceiro: Ao término das diligências, o CONTRATADO entregará ao CONTRATANTE um "
-            f"Relatório Circunstanciado e Factual contendo o registro objetivo das apurações realizadas, "
-            f"acompanhado dos respectivos anexos (registros fotográficos, vídeos ou documentos obtidos "
-            f"licitamente), conforme o art. 9º da Lei nº 13.432/2017."
+            f"estipulado de {prazo}, com {carga_diaria}, contados a partir da confirmação do pagamento "
+            f"da primeira parcela (sinal) e do fornecimento das informações indispensáveis pelo CONTRATANTE.\n"
+            f"Parágrafo Primeiro: Ao término da apuração, o CONTRATADO entregará ao CONTRATANTE um "
+            f"Relatório Circunstanciado e Factual contendo o registro objetivo das informações obtidas "
+            f"licitamente, conforme o art. 9º da Lei nº 13.432/2017."
         ),
         (
-            "CLÁUSULA 3ª - DOS HONORÁRIOS, FORMA DE PAGAMENTO, LOGÍSTICA E NOTA FISCAL",
+            "CLÁUSULA 3ª - DOS HONORÁRIOS, FORMA DE PAGAMENTO E NOTA FISCAL",
             f"{bloco_valores}\n"
             f"Parágrafo Primeiro: Os pagamentos deverão ser efetuados via transferência bancária ou PIX "
             f"para a chave +5519989317739, servindo o comprovante bancário como recibo.\n"
             f"Parágrafo Segundo: Como prestador autônomo regularmente inscrito no cadastro municipal, "
             f"o CONTRATADO emitirá a respectiva Nota Fiscal de Serviços Eletrônica (NFS-e) referente aos "
-            f"honorários recebidos. Caso o CONTRATANTE seja Pessoa Jurídica sujeita a retenções tributárias "
-            f"na fonte (INSS, IRRF ou ISS), os respectivos encargos deverão ser acrescidos ou informados "
-            f"previamente para preservação do valor líquido ajustado.\n"
-            f"Parágrafo Terceiro: Os custos operacionais ordinários da praça/escopo cotado integram o "
-            f"orçamento ajustado. Eventuais despesas extraordinárias ou decorrentes de alterações de "
-            f"prazo, cronograma ou diárias solicitadas pelo CONTRATANTE (tais como diárias adicionais, "
-            f"deslocamentos intermunicipais/interestaduais extras, quilometragem excedente, pedágios ou "
-            f"estacionamentos adicionais, hospedagens fora da base ou emissão de certidões cartorárias "
-            f"onerosas) serão comunicadas previamente ao CONTRATANTE e reembolsadas ou quitadas mediante "
-            f"comprovação."
+            f"honorários recebidos."
         ),
         (
             "CLÁUSULA 4ª - DA LEGALIDADE E LIMITES DA ATUAÇÃO",
             "O CONTRATADO atuará estritamente dentro dos limites estabelecidos pela Constituição Federal, "
             "pelo Código Penal e pela Lei nº 13.432/2017, sendo expressamente vedada a realização de "
-            "quaisquer atos ilícitos, tais como interceptação telefônica ou telemática clandestina, "
-            "invasão de domicílio, acesso não autorizado a sistemas informáticos privados, quebra de sigilo "
-            "bancário ou fiscal sem ordem judicial, ou qualquer violação à intimidade que configure ilícito penal.\n"
+            "quaisquer atos ilícitos.\n"
             "Parágrafo Único: O CONTRATANTE declara expressamente possuir legítimo interesse jurídico, moral "
             "ou patrimonial na contratação da investigação, responsabilizando-se civil e criminalmente pela "
-            "veracidade das informações fornecidas e pela destinação legal que vier a dar ao relatório e às "
-            "provas entregues pelo CONTRATADO."
+            "veracidade das informações fornecidas."
         ),
         (
             "CLÁUSULA 5ª - DO SIGILO ABSOLUTO E PROTEÇÃO DE DADOS (LGPD)",
             "As partes obrigam-se a manter o mais absoluto sigilo e confidencialidade sobre a existência "
-            "deste contrato, a identidade dos envolvidos, os métodos empregados e todo o conteúdo apurado "
-            "durante a investigação, nos termos do art. 10, inciso I, da Lei nº 13.432/2017 e da Lei Geral "
-            "de Proteção de Dados Pessoais (Lei nº 13.709/2018 - LGPD).\n"
-            "Parágrafo Único: O dever de sigilo subsistirá mesmo após o encerramento ou rescisão deste "
-            "instrumento por prazo indeterminado, respondendo a parte infratora por perdas e danos "
-            "decorrentes de eventual vazamento ou divulgação não autorizada, ressalvadas as hipóteses de "
-            "requisição judicial ou exercício regular de direito em processo judicial ou administrativo."
+            "deste contrato, a identidade dos envolvidos e todo o conteúdo apurado, nos termos da Lei nº "
+            "13.432/2017 e da Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 - LGPD)."
         ),
         (
             "CLÁUSULA 6ª - DA RESCISÃO CONTRATUAL E INADIMPLEMENTO",
             "O presente contrato poderá ser rescindido por qualquer das partes mediante comunicação formal "
-            "por escrito (inclusive por e-mail ou aplicativo de mensagens registrado neste contrato):\n"
-            "• Por desistência do CONTRATANTE: Caso o CONTRATANTE desista da investigação após o início "
-            "dos trabalhos ou mobilização logística, o valor pago a título de sinal (50%) não será "
-            "restituído, destinando-se à remuneração das diligências executadas, reservas operacionais e "
-            "planejamento;\n"
-            "• Por atraso da segunda parcela: O atraso no pagamento do saldo remanescente autoriza o "
-            "CONTRATADO a suspender temporariamente as diligências até a regularização financeira, "
-            "prorrogando-se automaticamente o prazo de entrega na mesma proporção dos dias suspensos;\n"
-            "• Por impossibilidade superveniente ou caso fortuito: Caso a execução se torne inviável por "
-            "fato alheio à vontade das partes, o CONTRATADO prestará contas das diligências até então "
-            "realizadas e entregará relatório parcial correspondente ao período trabalhado."
+            "por escrito, observando-se a não restituição do sinal em caso de desistência após o início "
+            "das apurações."
         ),
         (
             "CLÁUSULA 7ª - DO FORO",
             f"Para dirimir quaisquer controvérsias oriundas deste contrato, as partes elegem o Foro da "
-            f"Comarca de {foro}, com renúncia expressa a qualquer outro, por mais privilegiado que seja. "
-            f"E, por estarem assim justas e contratadas, as partes assinam o presente instrumento na "
-            f"presença das testemunhas abaixo."
+            f"Comarca de {foro}, com renúncia expressa a qualquer outro."
         ),
     ]
 
@@ -1755,7 +1803,7 @@ ADMIN_CLIENTES_BODY = """
 <div class="card">
   <h3>Área do Cliente — Gerar Link da Proposta</h3>
   <p style="margin:0 0 10px; font-size:13px; color:#cbd5e1;">
-    Gere um link para o cliente inserir nome/razão social, cidade, estado (e bairro em Piracicaba) e prazo, calcular o orçamento e seguir até o contrato e relatório.
+    Gere um link para o cliente escolher a modalidade (Levantamento de Dados e Pesquisa de Antecedentes sem campo por R$ 500,00 e prazo de 48h, ou serviços com campo), calcular o orçamento e seguir até o contrato e relatório.
   </p>
   <form method="post" action="/admin/gerar-link-cliente" style="margin:0;">
     <button type="submit" class="btn-prim">Área do cliente (gerar link)</button>
@@ -1876,9 +1924,14 @@ ADMIN_CONTRATOS_BODY = """
     </div>
   </div>
   <div class="card">
-    <h3>3. Objeto, Prazo, Valor e Foro</h3>
-    <div class="grid-2">
-      <div><label>Alvo / Investigado(a) ou Bem</label><input type="text" name="alvo_bem" value="{{ dados_form.alvo_bem }}" required /></div>
+    <h3>3. Investigado / Objeto, Prazo, Valor e Foro</h3>
+    <div class="grid-3">
+      <div><label>Nome Completo do Investigado</label><input type="text" name="investigado_nome" value="{{ dados_form.investigado_nome }}" required /></div>
+      <div><label>Telefone do Investigado</label><input type="text" name="investigado_telefone" value="{{ dados_form.investigado_telefone }}" required /></div>
+      <div><label>CPF do Investigado (opcional)</label><input type="text" name="investigado_cpf" value="{{ dados_form.investigado_cpf }}" /></div>
+    </div>
+    <div class="grid-2" style="margin-top:12px;">
+      <div><label>Alvo / Investigado(a) ou Bem (resumo)</label><input type="text" name="alvo_bem" value="{{ dados_form.alvo_bem }}" /></div>
       <div><label>Valor Total Líquido R$</label><input type="text" name="valor_total" value="{{ dados_form.valor_total }}" /></div>
     </div>
     <div class="grid-3" style="margin-top:12px;">
@@ -1954,7 +2007,7 @@ ADMIN_RELATORIOS_BODY = """
 """
 
 # ==============================================================================
-# TEMPLATES HTML — ÁREA DO CLIENTE (COM BOTÃO "FALAR COM A.I.C" EM TODAS AS TELAS)
+# TEMPLATES HTML — ÁREA DO CLIENTE
 # ==============================================================================
 
 CLIENTE_BASE = """<!doctype html>
@@ -1995,6 +2048,7 @@ CLIENTE_BASE = """<!doctype html>
     .lbl { font-size: 11px; text-transform: uppercase; color: #38bdf8; font-weight: 700; margin-bottom: 3px; }
     .val { font-size: 14px; color: #f8fafc; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     label { display: block; font-size: 12px; color: #bae6fd; margin-bottom: 4px; }
     input, select {
       width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #1e3a5f;
@@ -2017,7 +2071,7 @@ CLIENTE_BASE = """<!doctype html>
       background: rgba(2, 132, 199, 0.2); border: 1px solid #00e5ff; border-radius: 10px;
       padding: 14px; margin-bottom: 16px; color: #e0f2fe; font-size: 14px; line-height: 1.5;
     }
-    @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -2042,25 +2096,34 @@ CLIENTE_PROPOSTA_BODY = """
   <div class="card">
     <h2>Solicitar Orçamento e Proposta</h2>
     <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
-      Preencha os dados abaixo e clique em <strong>Calcular orçamento</strong>.
+      <strong>Levantamento de Dados</strong> e <strong>Pesquisa de Antecedentes</strong> não precisam de trabalho de campo: valor fixo de <strong>R$ 500,00</strong> e entrega em <strong>48 horas</strong>.
     </p>
     <form method="post" action="/c/{{ token }}/calcular">
       <div class="grid-2">
         <div>
-          <label for="nome_razao">Nome Completo ou Razão Social</label>
+          <label for="nome_razao">Seu Nome Completo ou Razão Social</label>
           <input id="nome_razao" type="text" name="nome_razao" required />
         </div>
         <div>
-          <label for="modulo">Área / Segmento</label>
-          <select id="modulo" name="modulo">
+          <label for="modulo">Modalidade / Área</label>
+          <select id="modulo" name="modulo" onchange="atualizarCamposModalidade()">
             {% for m in modulos %}
-              <option value="{{ m }}">{{ m }}</option>
+              <option value="{{ m }}" {{ 'selected' if m == 'Levantamento de Dados' else '' }}>{{ m }}</option>
             {% endfor %}
           </select>
         </div>
+      </div>
+
+      <div id="bloco_sem_campo" style="margin-top:12px;padding:12px;border-radius:8px;background:rgba(2,132,199,0.14);border:1px solid #38bdf8;">
+        <div style="font-size:13px;color:#e0f2fe;">
+          <strong>Modalidade sem trabalho de campo:</strong> Valor de <strong>R$ 500,00</strong> e prazo de entrega de <strong>48 horas</strong>. Na próxima etapa será obrigatório informar <strong>Nome completo</strong> e <strong>Telefone</strong> do investigado (com <strong>CPF</strong> opcional).
+        </div>
+      </div>
+
+      <div id="bloco_com_campo" class="grid-2" style="margin-top:12px;">
         <div>
           <label for="cidade">Cidade onde será feito</label>
-          <input id="cidade" type="text" name="cidade" oninput="toggleBairro()" required />
+          <input id="cidade" type="text" name="cidade" oninput="toggleBairro()" />
         </div>
         <div>
           <label for="estado">Estado (UF)</label>
@@ -2100,25 +2163,45 @@ CLIENTE_PROPOSTA_BODY = """
         </div>
         <div>
           <label for="prazo">Prazo que precisa que seja feito (dias corridos)</label>
-          <input id="prazo" type="text" name="prazo" placeholder="Ex.: 20 dias corridos ou 15" required />
+          <input id="prazo" type="text" name="prazo" placeholder="Ex.: 20 dias corridos ou 15" />
         </div>
       </div>
+
       <button type="submit" class="btn-calc">Calcular orçamento</button>
     </form>
   </div>
   <script>
+    const modulosSemCampo = new Set(["Levantamento de Dados", "Pesquisa de Antecedentes", "Antecedentes Criminais"]);
+
     function toggleBairro() {
       const c = (document.getElementById("cidade").value || "").trim().toLowerCase();
       const b = document.getElementById("bloco_bairro");
       if (b) b.style.display = c.includes("piracicaba") ? "block" : "none";
     }
-    toggleBairro();
+
+    function atualizarCamposModalidade() {
+      const mod = document.getElementById("modulo").value;
+      const semCampo = modulosSemCampo.has(mod);
+      const blocoSem = document.getElementById("bloco_sem_campo");
+      const blocoCom = document.getElementById("bloco_com_campo");
+      const inpCidade = document.getElementById("cidade");
+      const inpPrazo = document.getElementById("prazo");
+
+      if (blocoSem) blocoSem.style.display = semCampo ? "block" : "none";
+      if (blocoCom) blocoCom.style.display = semCampo ? "none" : "grid";
+      if (inpCidade) inpCidade.required = !semCampo;
+      if (inpPrazo) inpPrazo.required = !semCampo;
+      if (!semCampo) toggleBairro();
+    }
+
+    atualizarCamposModalidade();
   </script>
 {% else %}
   <div class="card">
     <h2>Proposta de Serviços</h2>
     <div class="info-box"><div class="lbl">Nome / Razão Social</div><div class="val">{{ proposta.cliente }}</div></div>
-    <div class="info-box"><div class="lbl">Local</div><div class="val">{{ proposta.local }}</div></div>
+    <div class="info-box"><div class="lbl">Modalidade</div><div class="val">{{ proposta.modulo }}</div></div>
+    <div class="info-box"><div class="lbl">Local / Execução</div><div class="val">{{ proposta.local }}</div></div>
     <div class="info-box"><div class="lbl">Prazo</div><div class="val">{{ proposta.prazo_dias }}</div></div>
     <div class="info-box"><div class="lbl">Investimento Total</div><div class="val" style="font-size:20px;font-weight:800;color:#00e5ff;">{{ proposta.investimento }}</div></div>
     <div class="info-box"><div class="lbl">Condição de Pagamento</div><div class="val">{{ proposta.pagamento }}</div></div>
@@ -2136,25 +2219,45 @@ CLIENTE_PROPOSTA_BODY = """
 
 CLIENTE_FORMULARIO_BODY = """
 <div class="card">
-  <h2>Formulário do Contratante</h2>
+  <h2>Formulário do Contratante e Dados do Investigado</h2>
   <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
+    {% if sem_campo %}
+      Para <strong>{{ modulo_atual }}</strong> (sem trabalho de campo, 48 horas), o envio de <strong>Nome completo</strong> e <strong>Telefone</strong> do investigado é obrigatório e o <strong>CPF</strong> é opcional.
+    {% endif %}
     Após gerar o contrato, os dados deste formulário serão excluídos do servidor para sua proteção.
   </p>
   <form method="post" action="/c/{{ token }}/formulario">
     <div class="grid-2">
-      <div><label>Nome Completo / Razão Social</label><input type="text" name="razao_social" value="{{ proposta.cliente if proposta else '' }}" required /></div>
-      <div><label>CNPJ / CPF</label><input type="text" name="cnpj_cpf" required /></div>
+      <div><label>Seu Nome Completo / Razão Social</label><input type="text" name="razao_social" value="{{ proposta.cliente if proposta else '' }}" required /></div>
+      <div><label>Seu CNPJ / CPF</label><input type="text" name="cnpj_cpf" required /></div>
       <div><label>Inscrição Estadual (se aplicável)</label><input type="text" name="inscricao_estadual" /></div>
-      <div><label>Endereço / Logradouro e Nº</label><input type="text" name="logradouro" required /></div>
-      <div><label>Bairro</label><input type="text" name="bairro" value="{{ proposta.bairro if proposta else '' }}" required /></div>
-      <div><label>Cidade / UF</label><input type="text" name="cidade_uf" value="{{ proposta.local if proposta else '' }}" required /></div>
-      <div><label>CEP</label><input type="text" name="cep" /></div>
-      <div><label>Telefone / WhatsApp</label><input type="text" name="telefone" required /></div>
-      <div><label>E-mail</label><input type="email" name="email" required /></div>
+      <div><label>Seu Endereço / Logradouro e Nº</label><input type="text" name="logradouro" required /></div>
+      <div><label>Seu Bairro</label><input type="text" name="bairro" value="{{ proposta.bairro if proposta else '' }}" required /></div>
+      <div><label>Sua Cidade / UF</label><input type="text" name="cidade_uf" value="{{ proposta.local if proposta else 'Piracicaba/SP' }}" required /></div>
+      <div><label>Seu CEP</label><input type="text" name="cep" /></div>
+      <div><label>Seu Telefone / WhatsApp</label><input type="text" name="telefone" required /></div>
+      <div><label>Seu E-mail</label><input type="email" name="email" required /></div>
       <div><label>Representante Legal (se PJ)</label><input type="text" name="rep_nome" /></div>
-      <div><label>CPF do Representante</label><input type="text" name="rep_cpf" /></div>
-      <div><label>Identificação do(s) Investigado(s) ou Bem</label><input type="text" name="alvo_bem" required /></div>
     </div>
+
+    <div style="margin-top:16px;padding-top:14px;border-top:1px solid #1e3a5f;">
+      <h2 style="margin-bottom:10px;">Informações do Investigado</h2>
+      <div class="grid-3">
+        <div>
+          <label>Nome Completo do Investigado *</label>
+          <input type="text" name="investigado_nome" required />
+        </div>
+        <div>
+          <label>Telefone do Investigado *</label>
+          <input type="text" name="investigado_telefone" required />
+        </div>
+        <div>
+          <label>CPF do Investigado (opcional)</label>
+          <input type="text" name="investigado_cpf" placeholder="Opcional" />
+        </div>
+      </div>
+    </div>
+
     <button type="submit" class="btn-calc">Gerar contrato</button>
   </form>
 </div>
@@ -2332,12 +2435,16 @@ CLIENTE_RELATORIO_BODY = """
   <h2>Relatório do Caso</h2>
   <div class="info-box">
     <div class="lbl">Prazo informado</div>
-    <div class="val">{{ status_rel.dias_prazo }} dias corridos (Liberação após prazo: {{ status_rel.data_liberacao_prevista }})</div>
+    <div class="val">{{ status_rel.prazo_label }} (Liberação após prazo: {{ status_rel.data_liberacao_prevista }})</div>
   </div>
 
   {% if not status_rel.prazo_cumprido %}
     <p style="font-size:14px;color:#bae6fd;">
-      O relatório estará disponível após os dias corridos do prazo. Faltam <strong>{{ status_rel.dias_restantes_prazo }}</strong> dia(s).
+      {% if status_rel.sem_campo %}
+        O resultado estará disponível após o prazo de 48 horas. Faltam aproximadamente <strong>{{ status_rel.horas_restantes }}</strong> hora(s).
+      {% else %}
+        O relatório estará disponível após os dias corridos do prazo. Faltam <strong>{{ status_rel.dias_restantes_prazo }}</strong> dia(s).
+      {% endif %}
     </p>
   {% elif not status_rel.tem_arquivo_relatorio %}
     <p style="font-size:14px;color:#bae6fd;">
@@ -2503,7 +2610,7 @@ def admin_contratos():
     cliente_id = request.args.get("cliente_id", "").strip()
     estado = carregar_e_limpar_estado()
     dados_form = {
-        "modulo": "Trabalhista",
+        "modulo": "Levantamento de Dados",
         "razao_social": "",
         "cnpj_cpf": "",
         "inscricao_estadual": "",
@@ -2520,6 +2627,9 @@ def admin_contratos():
         "rep_profissao": "",
         "rep_cpf": "",
         "rep_rg": "",
+        "investigado_nome": "",
+        "investigado_telefone": "",
+        "investigado_cpf": "",
         "alvo_bem": "",
         "valor_total": "",
         "diarias_ativas": "7 diárias alternadas",
@@ -2531,7 +2641,7 @@ def admin_contratos():
     if cliente_id and cliente_id in estado.get("clientes", {}):
         c = estado["clientes"][cliente_id]
         prop = c.get("proposta") or {}
-        dados_form["modulo"] = prop.get("modulo") or "Trabalhista"
+        dados_form["modulo"] = prop.get("modulo") or "Levantamento de Dados"
         dados_form["razao_social"] = c.get("nome_razao") or prop.get("cliente") or ""
         dados_form["bairro"] = prop.get("bairro") or ""
         dados_form["cidade_uf"] = prop.get("local") or "Piracicaba/SP"
@@ -2552,8 +2662,15 @@ def admin_contratos():
 @exigir_admin
 def admin_gerar_contrato():
     f = request.form
+    inv_nome = (f.get("investigado_nome") or "").strip()
+    inv_tel = (f.get("investigado_telefone") or "").strip()
+    inv_cpf = (f.get("investigado_cpf") or "").strip()
+    if not inv_nome or not inv_tel:
+        return "<h3>Nome completo e telefone do investigado são obrigatórios.</h3>", 400
+
+    resumo_alvo = f"Nome: {inv_nome} | Telefone: {inv_tel}" + (f" | CPF: {inv_cpf}" if inv_cpf else "")
     dados = {
-        "modulo": f.get("modulo", "Trabalhista"),
+        "modulo": f.get("modulo", "Levantamento de Dados"),
         "razao_social": f.get("razao_social", "").strip(),
         "cnpj_cpf": f.get("cnpj_cpf", "").strip(),
         "inscricao_estadual": f.get("inscricao_estadual", "").strip(),
@@ -2570,7 +2687,10 @@ def admin_gerar_contrato():
         "rep_profissao": f.get("rep_profissao", "").strip(),
         "rep_cpf": f.get("rep_cpf", "").strip(),
         "rep_rg": f.get("rep_rg", "").strip(),
-        "alvo_bem": f.get("alvo_bem", "").strip(),
+        "investigado_nome": inv_nome,
+        "investigado_telefone": inv_tel,
+        "investigado_cpf": inv_cpf,
+        "alvo_bem": f.get("alvo_bem", "").strip() or resumo_alvo,
         "valor_total": f.get("valor_total", "").strip(),
         "diarias_ativas": f.get("diarias_ativas", "7 diárias alternadas").strip(),
         "prazo_dias": f.get("prazo_dias", "20 dias corridos").strip(),
@@ -2579,7 +2699,7 @@ def admin_gerar_contrato():
         "observacoes": f.get("observacoes_contrato", "").strip(),
     }
     pdf_bytes = gerar_pdf_contrato_bytes(dados)
-    nome_arq = limpar_nome_arquivo("Contrato_AIC", dados["razao_social"] or dados["alvo_bem"])
+    nome_arq = limpar_nome_arquivo("Contrato_AIC", dados["razao_social"] or inv_nome)
     return send_file(io.BytesIO(pdf_bytes), as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
 
 
@@ -2657,11 +2777,19 @@ def cliente_calcular_proposta(token: str):
 
     f = request.form
     nome_razao = (f.get("nome_razao") or "").strip()
-    cidade = (f.get("cidade") or "").strip()
-    estado_uf = normalizar_uf(f.get("estado") or "SP")
-    bairro = (f.get("bairro") or "").strip()
-    prazo = (f.get("prazo") or "").strip()
-    modulo = (f.get("modulo") or "Investigação Social").strip()
+    modulo = (f.get("modulo") or "Levantamento de Dados").strip()
+    sem_campo = eh_servico_sem_campo(modulo)
+
+    if sem_campo:
+        cidade = "Digital / Sem campo"
+        estado_uf = "SP"
+        bairro = ""
+        prazo = "48 horas"
+    else:
+        cidade = (f.get("cidade") or "").strip()
+        estado_uf = normalizar_uf(f.get("estado") or "SP")
+        bairro = (f.get("bairro") or "").strip()
+        prazo = (f.get("prazo") or "").strip()
 
     prop = calcular_orcamento_oculto(
         nome_razao=nome_razao,
@@ -2713,11 +2841,24 @@ def cliente_formulario(token: str):
     if not cliente:
         return "<h3>Link inválido ou expirado.</h3>", 404
 
+    prop = cliente.get("proposta") or {}
+    modulo_atual = prop.get("modulo") or cliente.get("modulo") or "Levantamento de Dados"
+    sem_campo = bool(prop.get("sem_campo")) or eh_servico_sem_campo(modulo_atual)
+
     if request.method == "POST":
         f = request.form
+        inv_nome = (f.get("investigado_nome") or "").strip()
+        inv_tel = (f.get("investigado_telefone") or "").strip()
+        inv_cpf = (f.get("investigado_cpf") or "").strip()
+
+        if not inv_nome or not inv_tel:
+            return "<h3>Nome completo e telefone do investigado são obrigatórios.</h3>", 400
+
         razao_social = (f.get("razao_social") or cliente.get("nome_razao") or "").strip()
+        resumo_alvo = f"Nome: {inv_nome} | Telefone: {inv_tel}" + (f" | CPF: {inv_cpf}" if inv_cpf else "")
+
         form_dados = {
-            "modulo": (cliente.get("proposta") or {}).get("modulo") or "Investigação Social",
+            "modulo": modulo_atual,
             "razao_social": razao_social,
             "cnpj_cpf": (f.get("cnpj_cpf") or "").strip(),
             "inscricao_estadual": (f.get("inscricao_estadual") or "").strip(),
@@ -2728,10 +2869,12 @@ def cliente_formulario(token: str):
             "telefone": (f.get("telefone") or "").strip(),
             "email": (f.get("email") or "").strip(),
             "rep_nome": (f.get("rep_nome") or "").strip(),
-            "rep_cpf": (f.get("rep_cpf") or "").strip(),
-            "alvo_bem": (f.get("alvo_bem") or "").strip(),
-            "valor_total": str((cliente.get("proposta") or {}).get("valor_numerico") or ""),
-            "prazo_dias": (cliente.get("proposta") or {}).get("prazo_dias") or "20 dias corridos",
+            "investigado_nome": inv_nome,
+            "investigado_telefone": inv_tel,
+            "investigado_cpf": inv_cpf,
+            "alvo_bem": resumo_alvo,
+            "valor_total": str(prop.get("valor_numerico") or ("500.0" if sem_campo else "")),
+            "prazo_dias": "48 horas" if sem_campo else (prop.get("prazo_dias") or "20 dias corridos"),
         }
         agora = datetime.now()
         with ESTADO_LOCK:
@@ -2751,7 +2894,9 @@ def cliente_formulario(token: str):
     miolo = render_template_string(
         CLIENTE_FORMULARIO_BODY,
         token=token,
-        proposta=cliente.get("proposta"),
+        proposta=prop,
+        modulo_atual=modulo_atual,
+        sem_campo=sem_campo,
     )
     return render_cliente_shell(cliente, miolo)
 
@@ -2775,7 +2920,6 @@ def cliente_contrato(token: str):
             with open(os.path.join(pasta, "contrato_gerado.pdf"), "wb") as fp:
                 fp.write(pdf_bytes)
 
-            # Exclui os dados do formulário do servidor após gerar o contrato, mantendo o orçamento
             c_real["formulario_dados"] = None
             c_real["contrato_gerado"] = True
             c_real["contrato_gerado_em"] = agora.strftime("%d/%m/%Y %H:%M")
