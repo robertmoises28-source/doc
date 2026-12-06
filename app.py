@@ -2186,9 +2186,15 @@ CLIENTE_CONTRATO_BODY = """
       type="file"
       accept="application/pdf,.pdf"
       style="display:none;"
-      onchange="enviarContratoAssinadoWhatsApp(this)"
+      onchange="prepararEnvioContratoAssinado(this)"
     />
-    <div id="status_contrato_assinado" style="margin-top:10px;font-size:12.5px;color:#7dd3fc;"></div>
+
+    <div id="painel_envio_assinado" style="display:none;margin-top:14px;padding:12px;border-radius:8px;background:#040d1e;border:1px solid #1e3a5f;">
+      <div id="status_contrato_assinado" style="font-size:13px;color:#e0f2fe;margin-bottom:10px;"></div>
+      <a id="link_wpp_contrato_assinado" class="btn-wpp-aic" href="#" target="_blank" rel="noopener noreferrer">
+        Abrir WhatsApp para enviar o PDF
+      </a>
+    </div>
   {% else %}
     <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
       Preencha o formulário para gerar o contrato.
@@ -2203,26 +2209,41 @@ CLIENTE_CONTRATO_BODY = """
     if (inp) inp.click();
   }
 
-  function enviarContratoAssinadoWhatsApp(input) {
+  function prepararEnvioContratoAssinado(input) {
+    const painel = document.getElementById("painel_envio_assinado");
     const status = document.getElementById("status_contrato_assinado");
+    const linkWpp = document.getElementById("link_wpp_contrato_assinado");
     if (!input.files || !input.files.length) return;
 
     const arquivo = input.files[0];
     const ehPdf = arquivo.type === "application/pdf" || arquivo.name.toLowerCase().endsWith(".pdf");
     if (!ehPdf) {
-      if (status) status.textContent = "Selecione um arquivo em formato PDF.";
+      if (painel) painel.style.display = "block";
+      if (status) status.textContent = "Selecione um arquivo válido em formato PDF.";
+      if (linkWpp) linkWpp.style.display = "none";
       input.value = "";
       return;
-    }
-
-    if (status) {
-      status.textContent = "PDF selecionado: " + arquivo.name + ". Abrindo WhatsApp para envio...";
     }
 
     const clienteNome = "{{ (cliente.nome_razao or 'Cliente') | e }}";
     const msg = `Olá A.I.C, segue o contrato assinado (${arquivo.name}) referente a ${clienteNome}.`;
     const urlWpp = "{{ whatsapp_aic_url }}?text=" + encodeURIComponent(msg);
-    window.open(urlWpp, "_blank", "noopener,noreferrer");
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(msg).catch(() => {});
+    }
+
+    if (linkWpp) {
+      linkWpp.href = urlWpp;
+      linkWpp.style.display = "inline-block";
+    }
+    if (painel) painel.style.display = "block";
+    if (status) {
+      status.innerHTML =
+        "Arquivo selecionado: <strong>" +
+        arquivo.name.replace(/</g, "&lt;") +
+        "</strong>. Clique no botão abaixo para abrir o WhatsApp e anexe este PDF na conversa.";
+    }
   }
 </script>
 """
