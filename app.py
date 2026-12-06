@@ -199,6 +199,109 @@ PRACAS_PEDAGIO_SP = [
     ("Agudos / Bauru (SP-225)", -22.3340, -48.9860, Decimal("11.90")),
 ]
 
+COORDS_CIDADES_REFERENCIA = {
+    "charqueada": (-22.5125, -47.7786),
+    "aguas de sao pedro": (-22.5989, -47.8722),
+    "sao pedro": (-22.5497, -47.9169),
+    "saltinho": (-22.8458, -47.6244),
+    "rio das pedras": (-22.8414, -47.6097),
+    "capivari": (-22.9942, -47.5067),
+    "mombuca": (-22.9369, -47.5608),
+    "rafard": (-23.0114, -47.5300),
+    "santa barbara d'oeste": (-22.7539, -47.4142),
+    "santa barbara d oeste": (-22.7539, -47.4142),
+    "americana": (-22.7392, -47.3314),
+    "nova odessa": (-22.7808, -47.2953),
+    "sumare": (-22.8219, -47.2669),
+    "hortolandia": (-22.8583, -47.2200),
+    "campinas": (-22.9099, -47.0626),
+    "limeira": (-22.5647, -47.4017),
+    "iracemapolis": (-22.5808, -47.5208),
+    "cordeiropolis": (-22.4814, -47.4567),
+    "rio claro": (-22.4108, -47.5608),
+    "araras": (-22.3572, -47.3842),
+    "leme": (-22.1856, -47.3903),
+    "pirassununga": (-21.9958, -47.4258),
+    "sao carlos": (-22.0175, -47.8908),
+    "araraquara": (-21.7947, -48.1767),
+    "bauru": (-22.3246, -49.0871),
+    "jau": (-22.2958, -48.5589),
+    "brotas": (-22.2833, -48.1264),
+    "itu": (-23.2642, -47.2992),
+    "salto": (-23.2028, -47.2869),
+    "indaiatuba": (-23.0903, -47.2181),
+    "sorocaba": (-23.5017, -47.4526),
+    "jundiai": (-23.1857, -46.8978),
+    "sao paulo": (-23.5505, -46.6333),
+    "santos": (-23.9608, -46.3336),
+    "sao jose dos campos": (-23.1791, -45.8872),
+    "ribeirao preto": (-21.1775, -47.8103),
+    "franca": (-20.5386, -47.4008),
+    "sao jose do rio preto": (-20.8197, -49.3794),
+    "presidente prudente": (-22.1256, -51.3889),
+    "marilia": (-22.2139, -49.9458),
+    "assis": (-22.6619, -50.4117),
+    "ourinhos": (-22.9794, -49.8706),
+    "botucatu": (-22.8858, -48.4450),
+    "avare": (-23.0986, -48.9258),
+    "itapetininga": (-23.5917, -48.0531),
+    "tatui": (-23.3567, -47.8561),
+    "boituva": (-23.2833, -47.6744),
+    "cerquilho": (-23.1656, -47.7436),
+    "tiete": (-23.1028, -47.7131),
+    "laranjal paulista": (-23.0528, -47.8350),
+    "conchas": (-23.0169, -48.0131),
+    "anhembi": (-22.7889, -48.1306),
+    "sao manuel": (-22.7311, -48.5719),
+    "lencois paulista": (-22.5981, -48.8000),
+    "agudos": (-22.4694, -48.9889),
+    "promissao": (-21.5356, -49.8550),
+    "lins": (-21.6789, -49.7669),
+    "aracatuba": (-21.2089, -50.4328),
+    "birigui": (-21.2886, -50.3400),
+    "fernandopolis": (-20.2839, -50.2464),
+    "votuporanga": (-20.4228, -49.9728),
+    "catanduva": (-21.1378, -48.9747),
+    "bebedouro": (-20.9492, -48.4789),
+    "barretos": (-20.5569, -48.5678),
+    "mococa": (-21.4664, -47.0056),
+    "sao joao da boa vista": (-21.9689, -46.7978),
+    "mogi guacu": (-22.3711, -46.9428),
+    "mogi mirim": (-22.4319, -46.9578),
+    "itapira": (-22.4358, -46.8222),
+    "amparo": (-22.7031, -46.7656),
+    "serra negra": (-22.6125, -46.7019),
+    "socorro": (-22.5917, -46.5289),
+    "braganca paulista": (-22.9528, -46.5422),
+    "atibaia": (-23.1172, -46.5503),
+    "mairipora": (-23.3186, -46.5872),
+    "guarulhos": (-23.4543, -46.5337),
+    "osasco": (-23.5325, -46.7917),
+    "santo andre": (-23.6639, -46.5383),
+    "sao bernardo do campo": (-23.6914, -46.5646),
+    "sao caetano do sul": (-23.6226, -46.5548),
+    "diadema": (-23.6861, -46.6208),
+    "maua": (-23.6678, -46.4614),
+    "suzano": (-23.5425, -46.3108),
+    "mogi das cruzes": (-23.5228, -46.1883),
+    "taubate": (-23.0264, -45.5553),
+    "pindamonhangaba": (-22.9239, -45.4617),
+    "guaratingueta": (-22.8164, -45.1925),
+    "lorena": (-22.7325, -45.1206),
+    "cruzeiro": (-22.5778, -44.9608),
+    "caraguatatuba": (-23.6203, -45.4131),
+    "sao sebastiao": (-23.7606, -45.4097),
+    "ilhabela": (-23.7781, -45.3581),
+    "ubatuba": (-23.4339, -45.0711),
+    "praia grande": (-24.0058, -46.4028),
+    "sao vicente": (-23.9631, -46.3919),
+    "guaruja": (-23.9931, -46.2564),
+    "cubatao": (-23.8950, -46.4253),
+    "itanhaem": (-24.1831, -46.7889),
+    "peruibe": (-24.3175, -46.9983),
+    "registro": (-24.4878, -47.8439),
+}
+
 MESES_PT = {
     1: "janeiro", 2: "fevereiro", 3: "março", 4: "abril",
     5: "maio", 6: "junho", 7: "julho", 8: "agosto",
@@ -521,6 +624,59 @@ def _consultar_pedagios_web(cidade: str, uf: str) -> tuple[Decimal | None, str]:
     return None, ""
 
 
+def _geocodificar_cidade_internet(cidade: str, uf: str, bairro: str) -> tuple[float | None, float | None, str]:
+    cidade_norm = normalizar_texto(cidade)
+    if cidade_norm == "piracicaba" and bairro:
+        termo = f"{bairro}, Piracicaba, {uf}, Brasil"
+    else:
+        termo = f"{cidade}, {uf}, Brasil"
+
+    headers_req = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AIC-Sistema/2.1",
+        "Accept": "application/json",
+    }
+
+    if HAS_REQUESTS and requests:
+        try:
+            r_ph = requests.get(
+                "https://photon.komoot.io/api/",
+                params={"q": termo, "limit": 4, "lang": "pt"},
+                headers=headers_req,
+                timeout=6,
+            )
+            if r_ph.status_code == 200:
+                for ft in (r_ph.json().get("features") or []):
+                    props = ft.get("properties") or {}
+                    pais = normalizar_texto(props.get("country") or "")
+                    if not pais or "brasil" in pais or "brazil" in pais:
+                        coords = (ft.get("geometry") or {}).get("coordinates") or []
+                        if len(coords) >= 2:
+                            return float(coords[1]), float(coords[0]), "Photon / OSM"
+        except Exception:
+            pass
+
+        for q_geo in [f"Centro, {termo}", termo]:
+            try:
+                r_nom = requests.get(
+                    "https://nominatim.openstreetmap.org/search",
+                    params={"q": q_geo, "format": "json", "limit": 1, "countrycodes": "br"},
+                    headers={"User-Agent": "AIC_Investigacao_Piracicaba_App/2.1 (charlie.investigacaosp@gmail.com)"},
+                    timeout=6,
+                )
+                if r_nom.status_code == 200:
+                    dados_geo = r_nom.json()
+                    if dados_geo:
+                        return float(dados_geo[0]["lat"]), float(dados_geo[0]["lon"]), "Nominatim / OSM"
+            except Exception:
+                continue
+
+    if cidade_norm in COORDS_CIDADES_REFERENCIA:
+        lat, lon = COORDS_CIDADES_REFERENCIA[cidade_norm]
+        return lat, lon, "Base Municipal SP"
+
+    return None, None, "Sem coordenadas"
+
+
 def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
     cidade_limpa = (cidade or "").strip()
     uf_limpa = normalizar_uf(uf)
@@ -553,38 +709,14 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
     if chave_cache in CACHE_ROTAS:
         return CACHE_ROTAS[chave_cache]
 
-    if cidade_norm == "piracicaba" and bairro_limpo:
-        queries_geo = [f"{bairro_limpo}, Piracicaba, {uf_limpa}, Brasil"]
-    else:
-        queries_geo = [
-            f"Centro, {cidade_limpa}, {uf_limpa}, Brasil",
-            f"{cidade_limpa}, {uf_limpa}, Brasil",
-        ]
+    dest_lat, dest_lon, fonte_geo = _geocodificar_cidade_internet(cidade_limpa, uf_limpa, bairro_limpo)
 
     km_ida = Decimal("0.0")
     rota_coords: list[list[float]] = []
-    fonte_rota = "Estimativa local"
+    fonte_rota = fonte_geo
 
-    if HAS_REQUESTS and requests:
-        dest_lat = None
-        dest_lon = None
-        for q_geo in queries_geo:
-            try:
-                r_geo = requests.get(
-                    "https://nominatim.openstreetmap.org/search",
-                    params={"q": q_geo, "format": "json", "limit": 1, "countrycodes": "br"},
-                    headers={"User-Agent": "Mozilla/5.0 AIC_Calculadora_Web/1.4"},
-                    timeout=8,
-                )
-                dados_geo = r_geo.json()
-                if dados_geo:
-                    dest_lat = float(dados_geo[0]["lat"])
-                    dest_lon = float(dados_geo[0]["lon"])
-                    break
-            except Exception:
-                continue
-
-        if dest_lat is not None and dest_lon is not None:
+    if dest_lat is not None and dest_lon is not None:
+        if HAS_REQUESTS and requests:
             try:
                 osrm_url = (
                     f"https://router.project-osrm.org/route/v1/driving/"
@@ -593,8 +725,8 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
                 )
                 r_rota = requests.get(
                     osrm_url,
-                    headers={"User-Agent": "Mozilla/5.0 AIC_Calculadora_Web/1.4"},
-                    timeout=8,
+                    headers={"User-Agent": "Mozilla/5.0 AIC-Sistema/2.1"},
+                    timeout=6,
                 )
                 dados_rota = r_rota.json()
                 if dados_rota.get("code") == "Ok" and dados_rota.get("routes"):
@@ -602,9 +734,16 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
                     km_ida = Decimal(str(round(float(rota["distance"]) / 1000.0, 1)))
                     coords_lon_lat = rota.get("geometry", {}).get("coordinates", [])
                     rota_coords = [[c[1], c[0]] for c in coords_lon_lat[::2]]
-                    fonte_rota = "OpenStreetMap / OSRM"
+                    fonte_rota = f"OSRM + {fonte_geo}"
             except Exception:
                 pass
+
+        if km_ida <= Decimal("0.0"):
+            dist_reta = distancia_km(BASE_LAT, BASE_LON, dest_lat, dest_lon)
+            if dist_reta > 0.5:
+                km_ida = Decimal(str(round(dist_reta * 1.28, 1)))
+                rota_coords = [[BASE_LAT, BASE_LON], [dest_lat, dest_lon]]
+                fonte_rota = f"Cálculo Rodoviário + {fonte_geo}"
 
     pracas_detectadas: list[str] = []
     if cidade_norm != "piracicaba" and km_ida > Decimal("12.0") and rota_coords:
