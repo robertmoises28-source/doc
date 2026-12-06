@@ -199,6 +199,37 @@ PRACAS_PEDAGIO_SP = [
     ("Agudos / Bauru (SP-225)", -22.3340, -48.9860, Decimal("11.90")),
 ]
 
+BAIRROS_PIRACICABA_COORDS = {
+    "jd primavera": (-22.6940472, -47.6552268),
+    "jardim primavera": (-22.6940472, -47.6552268),
+    "centro": (-22.7253, -47.6492),
+    "cidade jardim": (-22.7125, -47.6578),
+    "paulista": (-22.7248, -47.6352),
+    "alem": (-22.7356, -47.6465),
+    "bairro alemao": (-22.7356, -47.6465),
+    "vila rezende": (-22.7089, -47.6612),
+    "piracicamirim": (-22.7421, -47.6845),
+    "nova piracicaba": (-22.7164, -47.6742),
+    "sao dimitri": (-22.7015, -47.6520),
+    "santa teresinha": (-22.6812, -47.6689),
+    "areiao": (-22.7510, -47.6410),
+    "campestre": (-22.7565, -47.6590),
+    "monaco": (-22.7040, -47.6385),
+    "higienopolis": (-22.7180, -47.6415),
+    "do parque": (-22.7110, -47.6280),
+    "bairro alto": (-22.7310, -47.6580),
+    "morumbi": (-22.7285, -47.6755),
+    "bosque da saude": (-22.6985, -47.6440),
+    "unileste": (-22.7055, -47.6195),
+    "santa rosa": (-22.7495, -47.6210),
+    "jaragua": (-22.7380, -47.6140),
+    "agua branca": (-22.6880, -47.6790),
+    "tupi": (-22.6795, -47.6020),
+    "anhumas": (-22.7850, -47.7420),
+    "guamium": (-22.7640, -47.5680),
+    "ponte do cacau": (-22.7720, -47.6640),
+}
+
 COORDS_CIDADES_REFERENCIA = {
     "charqueada": (-22.5125, -47.7786),
     "aguas de sao pedro": (-22.5989, -47.8722),
@@ -626,41 +657,46 @@ def _consultar_pedagios_web(cidade: str, uf: str) -> tuple[Decimal | None, str]:
 
 def _geocodificar_cidade_internet(cidade: str, uf: str, bairro: str) -> tuple[float | None, float | None, str]:
     cidade_norm = normalizar_texto(cidade)
-    if cidade_norm == "piracicaba" and bairro:
-        termo = f"{bairro}, Piracicaba, {uf}, Brasil"
+    bairro_norm = normalizar_texto(bairro)
+
+    if cidade_norm == "piracicaba" and bairro_norm:
+        termos = [
+            f"{bairro.strip()}, Piracicaba, {uf}, Brasil",
+            f"Bairro {bairro.strip()}, Piracicaba, {uf}, Brasil",
+        ]
     else:
-        termo = f"{cidade}, {uf}, Brasil"
+        termos = [f"{cidade.strip()}, {uf}, Brasil"]
 
     headers_req = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AIC-Sistema/2.1",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AIC-Sistema/2.2",
         "Accept": "application/json",
     }
 
     if HAS_REQUESTS and requests:
-        try:
-            r_ph = requests.get(
-                "https://photon.komoot.io/api/",
-                params={"q": termo, "limit": 4, "lang": "pt"},
-                headers=headers_req,
-                timeout=6,
-            )
-            if r_ph.status_code == 200:
-                for ft in (r_ph.json().get("features") or []):
-                    props = ft.get("properties") or {}
-                    pais = normalizar_texto(props.get("country") or "")
-                    if not pais or "brasil" in pais or "brazil" in pais:
-                        coords = (ft.get("geometry") or {}).get("coordinates") or []
-                        if len(coords) >= 2:
-                            return float(coords[1]), float(coords[0]), "Photon / OSM"
-        except Exception:
-            pass
+        for termo in termos:
+            try:
+                r_ph = requests.get(
+                    "https://photon.komoot.io/api/",
+                    params={"q": termo, "limit": 4, "lang": "pt"},
+                    headers=headers_req,
+                    timeout=6,
+                )
+                if r_ph.status_code == 200:
+                    for ft in (r_ph.json().get("features") or []):
+                        props = ft.get("properties") or {}
+                        pais = normalizar_texto(props.get("country") or "")
+                        if not pais or "brasil" in pais or "brazil" in pais:
+                            coords = (ft.get("geometry") or {}).get("coordinates") or []
+                            if len(coords) >= 2:
+                                return float(coords[1]), float(coords[0]), "Photon / OSM"
+            except Exception:
+                pass
 
-        for q_geo in [f"Centro, {termo}", termo]:
             try:
                 r_nom = requests.get(
                     "https://nominatim.openstreetmap.org/search",
-                    params={"q": q_geo, "format": "json", "limit": 1, "countrycodes": "br"},
-                    headers={"User-Agent": "AIC_Investigacao_Piracicaba_App/2.1 (charlie.investigacaosp@gmail.com)"},
+                    params={"q": termo, "format": "json", "limit": 1, "countrycodes": "br"},
+                    headers={"User-Agent": "AIC_Investigacao_Piracicaba_App/2.2 (charlie.investigacaosp@gmail.com)"},
                     timeout=6,
                 )
                 if r_nom.status_code == 200:
@@ -669,6 +705,14 @@ def _geocodificar_cidade_internet(cidade: str, uf: str, bairro: str) -> tuple[fl
                         return float(dados_geo[0]["lat"]), float(dados_geo[0]["lon"]), "Nominatim / OSM"
             except Exception:
                 continue
+
+    if cidade_norm == "piracicaba" and bairro_norm:
+        if bairro_norm in BAIRROS_PIRACICABA_COORDS:
+            lat, lon = BAIRROS_PIRACICABA_COORDS[bairro_norm]
+            return lat, lon, "Base Bairros Piracicaba"
+        for chave_b, (lat, lon) in BAIRROS_PIRACICABA_COORDS.items():
+            if chave_b in bairro_norm or bairro_norm in chave_b:
+                return lat, lon, "Base Bairros Piracicaba"
 
     if cidade_norm in COORDS_CIDADES_REFERENCIA:
         lat, lon = COORDS_CIDADES_REFERENCIA[cidade_norm]
@@ -702,7 +746,7 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
             "pedagio_ida_volta": Decimal("0.00"),
             "rota_coords": [],
             "pracas": [],
-            "fonte_rota": "Base local Piracicaba",
+            "fonte_rota": "Base local Piracicaba (sem bairro)",
         }
 
     chave_cache = f"{cidade_norm}|{uf_limpa}|{normalizar_texto(bairro_limpo)}"
@@ -725,7 +769,7 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
                 )
                 r_rota = requests.get(
                     osrm_url,
-                    headers={"User-Agent": "Mozilla/5.0 AIC-Sistema/2.1"},
+                    headers={"User-Agent": "Mozilla/5.0 AIC-Sistema/2.2"},
                     timeout=6,
                 )
                 dados_rota = r_rota.json()
@@ -740,10 +784,14 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
 
         if km_ida <= Decimal("0.0"):
             dist_reta = distancia_km(BASE_LAT, BASE_LON, dest_lat, dest_lon)
-            if dist_reta > 0.5:
+            if dist_reta > 0.05:
                 km_ida = Decimal(str(round(dist_reta * 1.28, 1)))
                 rota_coords = [[BASE_LAT, BASE_LON], [dest_lat, dest_lon]]
                 fonte_rota = f"Cálculo Rodoviário + {fonte_geo}"
+            elif cidade_norm == "piracicaba" and bairro_limpo:
+                km_ida = Decimal("2.0")
+                rota_coords = [[BASE_LAT, BASE_LON], [dest_lat, dest_lon]]
+                fonte_rota = f"Proximidade Base + {fonte_geo}"
 
     pracas_detectadas: list[str] = []
     if cidade_norm != "piracicaba" and km_ida > Decimal("12.0") and rota_coords:
