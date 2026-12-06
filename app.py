@@ -51,7 +51,7 @@ PRAZO_PADRAO_CASO = "20 dias corridos"
 TELEFONE_CONTATO_DIGITOS = "19990256320"
 WHATSAPP_AIC_URL = f"https://wa.me/55{TELEFONE_CONTATO_DIGITOS}"
 
-CHAVE_PIX_PAGAMENTO = "19989317739"
+CHAVE_PIX_PAGAMENTO = "+5519989317739"
 RECEBEDOR_PIX_NOME = "ROBERT MOISES EDUARDO DA SILVA"
 RECEBEDOR_PIX_CIDADE = "PIRACICABA"
 
@@ -307,20 +307,26 @@ def _crc16_ccitt(payload_sem_crc: str) -> str:
     return f"{crc:04X}"
 
 
-def gerar_codigo_pix_copia_cola(valor: float, txid: str = "AICPAG") -> str:
-    chave = CHAVE_PIX_PAGAMENTO.strip()
+def gerar_codigo_pix_copia_cola(valor: float, txid: str = "***") -> str:
+    chave_limpa = re.sub(r"[^\d+]", "", (CHAVE_PIX_PAGAMENTO or "").strip())
+    if chave_limpa.isdigit() and len(chave_limpa) == 11:
+        chave_limpa = f"+55{chave_limpa}"
+    elif chave_limpa.isdigit() and len(chave_limpa) == 13 and chave_limpa.startswith("55"):
+        chave_limpa = f"+{chave_limpa}"
+
     nome = unicodedata.normalize("NFD", RECEBEDOR_PIX_NOME)
-    nome = "".join(ch for ch in nome if unicodedata.category(ch) != "Mn")[:25].ljust(1)
+    nome = "".join(ch for ch in nome if unicodedata.category(ch) != "Mn")[:25].strip() or "ROBERT MOISES"
     cidade = unicodedata.normalize("NFD", RECEBEDOR_PIX_CIDADE)
-    cidade = "".join(ch for ch in cidade if unicodedata.category(ch) != "Mn")[:15].ljust(1)
-    txid_limpo = re.sub(r"[^A-Za-z0-9]", "", txid or "AICPAG")[:25] or "AICPAG"
+    cidade = "".join(ch for ch in cidade if unicodedata.category(ch) != "Mn")[:15].strip() or "PIRACICABA"
+
+    txid_final = "***" if not txid or txid == "***" else re.sub(r"[^A-Za-z0-9*]", "", txid)[:25] or "***"
 
     gui = _tlv("00", "br.gov.bcb.pix")
-    chave_tlv = _tlv("01", chave)
+    chave_tlv = _tlv("01", chave_limpa)
     merchant_account_info = _tlv("26", gui + chave_tlv)
 
     valor_str = f"{max(0.01, float(valor)):.2f}"
-    add_data = _tlv("05", txid_limpo)
+    add_data = _tlv("05", txid_final)
 
     parcial = (
         _tlv("00", "01")
@@ -1031,7 +1037,7 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             "CLÁUSULA 3ª - DOS HONORÁRIOS, FORMA DE PAGAMENTO, LOGÍSTICA E NOTA FISCAL",
             f"{bloco_valores}\n"
             f"Parágrafo Primeiro: Os pagamentos deverão ser efetuados via transferência bancária ou PIX "
-            f"para a chave 19989317739, servindo o comprovante bancário como recibo.\n"
+            f"para a chave +5519989317739, servindo o comprovante bancário como recibo.\n"
             f"Parágrafo Segundo: Como prestador autônomo regularmente inscrito no cadastro municipal, "
             f"o CONTRATADO emitirá a respectiva Nota Fiscal de Serviços Eletrônica (NFS-e) referente aos "
             f"honorários recebidos. Caso o CONTRATANTE seja Pessoa Jurídica sujeita a retenções tributárias "
@@ -2815,8 +2821,7 @@ def cliente_pagamento(token: str):
         )
 
     codigo_pix = gerar_codigo_pix_copia_cola(
-        valor=valor_parcela if valor_parcela > 0 else 1.00,
-        txid=f"AIC{cliente['id'][:8]}",
+        valor=valor_parcela if valor_parcela > 0 else 1.00
     )
 
     nome_cli = cliente.get("nome_razao") or "Cliente"
