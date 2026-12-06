@@ -768,6 +768,8 @@ def criar_novo_link_cliente(modulo_inicial: str = "Levantamento de Dados") -> di
             "formulario_dados": None,
             "contrato_gerado": False,
             "contrato_gerado_em": None,
+            "contrato_assinado_arquivo": None,
+            "contrato_assinado_em": None,
             "relatorio_arquivo": None,
             "relatorio_postado_em": None,
             "relatorio_postado_iso": None,
@@ -1904,6 +1906,9 @@ ADMIN_CLIENTES_BODY = """
           | Prazo: {{ c.proposta.prazo_dias if c.proposta else '-' }}
           | Aceita: {{ 'Sim' if c.proposta_aceita else 'Não' }}
           | Contrato gerado: {{ 'Sim (dados do formulário apagados)' if c.contrato_gerado else 'Não' }}
+          {% if c.contrato_assinado_arquivo %}
+            | Contrato assinado: {{ c.contrato_assinado_arquivo }} ({{ c.contrato_assinado_em }})
+          {% endif %}
           {% if c.relatorio_postado_em %}
             | Relatório postado em: {{ c.relatorio_postado_em }} (Exclui tudo em: {{ c.expira_em }})
           {% endif %}
@@ -1911,6 +1916,9 @@ ADMIN_CLIENTES_BODY = """
         <div class="acoes">
           <a class="btn-ok" href="/c/{{ c.token }}" target="_blank">Proposta</a>
           <a class="btn-sec" href="/admin/contratos?cliente_id={{ c.id }}">Contrato</a>
+          {% if c.contrato_assinado_arquivo %}
+            <a class="btn-ok" href="/admin/cliente/{{ c.id }}/contrato-assinado.pdf">Baixar assinado</a>
+          {% endif %}
           <a class="btn-prim" href="/admin/cliente/{{ c.id }}/relatorio">Inserir relatório</a>
           <form method="post" action="/admin/cliente/{{ c.id }}/excluir" style="margin:0;">
             <button type="submit" class="btn-del">Excluir agora</button>
@@ -2007,9 +2015,9 @@ ADMIN_CONTRATOS_BODY = """
   <div class="card">
     <h3>3. Investigado / Objeto, Prazo, Valor e Foro</h3>
     <div class="grid-3">
-      <div><label>Nome Completo do Investigado</label><input type="text" name="investigado_nome" value="{{ dados_form.investigado_nome }}" required /></div>
-      <div><label>Telefone do Investigado</label><input type="text" name="investigado_telefone" value="{{ dados_form.investigado_telefone }}" required /></div>
-      <div><label>CPF do Investigado (opcional)</label><input type="text" name="investigado_cpf" value="{{ dados_form.investigado_cpf }}" /></div>
+      <div><label>Nome Completo do Investigado *</label><input type="text" name="investigado_nome" value="{{ dados_form.investigado_nome }}" required /></div>
+      <div><label>Telefone do Investigado (opcional)</label><input type="text" name="investigado_telefone" value="{{ dados_form.investigado_telefone }}" placeholder="Opcional" /></div>
+      <div><label>CPF do Investigado (opcional)</label><input type="text" name="investigado_cpf" value="{{ dados_form.investigado_cpf }}" placeholder="Opcional" /></div>
     </div>
     <div class="grid-2" style="margin-top:12px;">
       <div><label>Alvo / Investigado(a) ou Bem (resumo)</label><input type="text" name="alvo_bem" value="{{ dados_form.alvo_bem }}" /></div>
@@ -2197,7 +2205,7 @@ CLIENTE_PROPOSTA_BODY = """
 
       <div id="bloco_sem_campo" style="margin-top:12px;padding:12px;border-radius:8px;background:rgba(2,132,199,0.14);border:1px solid #38bdf8;">
         <div style="font-size:13px;color:#e0f2fe;">
-          <strong>Modalidade sem trabalho de campo:</strong> Valor de <strong>R$ 500,00</strong> e prazo de entrega de <strong>48 horas</strong>. Na próxima etapa será obrigatório informar <strong>Nome completo</strong> e <strong>Telefone</strong> do investigado (com <strong>CPF</strong> opcional).
+          <strong>Modalidade sem trabalho de campo:</strong> Valor de <strong>R$ 500,00</strong> e prazo de entrega de <strong>48 horas</strong>. Na próxima etapa será obrigatório informar o <strong>Nome completo</strong> do investigado (com <strong>Telefone</strong> e <strong>CPF</strong> opcionais).
         </div>
       </div>
 
@@ -2303,7 +2311,7 @@ CLIENTE_FORMULARIO_BODY = """
   <h2>Formulário do Contratante e Dados do Investigado</h2>
   <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
     {% if sem_campo %}
-      Para <strong>{{ modulo_atual }}</strong> (sem trabalho de campo, 48 horas), o envio de <strong>Nome completo</strong> e <strong>Telefone</strong> do investigado é obrigatório e o <strong>CPF</strong> é opcional.
+      Para <strong>{{ modulo_atual }}</strong> (sem trabalho de campo, 48 horas), apenas o <strong>Nome completo</strong> do investigado é obrigatório; <strong>Telefone</strong> e <strong>CPF</strong> são opcionais.
     {% endif %}
     Após gerar o contrato, os dados deste formulário serão excluídos do servidor para sua proteção.
   </p>
@@ -2329,8 +2337,8 @@ CLIENTE_FORMULARIO_BODY = """
           <input type="text" name="investigado_nome" required />
         </div>
         <div>
-          <label>Telefone do Investigado *</label>
-          <input type="text" name="investigado_telefone" required />
+          <label>Telefone do Investigado (opcional)</label>
+          <input type="text" name="investigado_telefone" placeholder="Opcional" />
         </div>
         <div>
           <label>CPF do Investigado (opcional)</label>
@@ -2351,6 +2359,10 @@ CLIENTE_CONTRATO_BODY = """
   </div>
 {% endif %}
 
+{% if aviso_contrato %}
+  <div class="alerta-lembrete">{{ aviso_contrato }}</div>
+{% endif %}
+
 <div class="card">
   <h2>Contrato de Prestação de Serviços</h2>
   {% if contrato_gerado %}
@@ -2360,24 +2372,31 @@ CLIENTE_CONTRATO_BODY = """
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
       <a class="btn-acao" href="/c/{{ token }}/contrato.pdf">Gerar contrato em PDF</a>
       <a class="btn-acao" href="/c/{{ token }}/pagamento">Pagar</a>
-      <button type="button" class="btn-wpp-aic" onclick="abrirSeletorContratoAssinado()">Enviar contrato assinado</button>
+      <button type="button" class="btn-wpp-aic" onclick="abrirPainelContratoAssinado()">Enviar contrato assinado</button>
       <a class="btn-sec" href="/c/{{ token }}/relatorio">Acessar relatório</a>
       <a class="btn-sec" href="/c/{{ token }}">Voltar à proposta</a>
     </div>
 
-    <input
-      id="input_contrato_assinado"
-      type="file"
-      accept="application/pdf,.pdf"
-      style="display:none;"
-      onchange="prepararEnvioContratoAssinado(this)"
-    />
-
-    <div id="painel_envio_assinado" style="display:none;margin-top:14px;padding:12px;border-radius:8px;background:#040d1e;border:1px solid #1e3a5f;">
-      <div id="status_contrato_assinado" style="font-size:13px;color:#e0f2fe;margin-bottom:10px;"></div>
-      <a id="link_wpp_contrato_assinado" class="btn-wpp-aic" href="#" target="_blank" rel="noopener noreferrer">
-        Abrir WhatsApp para enviar o PDF
-      </a>
+    <div id="painel_envio_assinado" style="display:{{ 'block' if cliente.contrato_assinado_arquivo else 'none' }};margin-top:16px;padding:14px;border-radius:8px;background:#040d1e;border:1px solid #1e3a5f;">
+      <form method="post" action="/c/{{ token }}/contrato-assinado" enctype="multipart/form-data">
+        <label for="arquivo_contrato_assinado">Anexar contrato assinado (PDF)</label>
+        <input id="arquivo_contrato_assinado" type="file" name="arquivo_contrato_assinado" accept="application/pdf,.pdf" required style="margin-bottom:10px;" />
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <button type="submit" class="btn-acao">Salvar PDF e abrir WhatsApp</button>
+          <a class="btn-wpp-aic" href="{{ link_wpp_contrato }}" target="_blank" rel="noopener noreferrer">
+            Abrir WhatsApp da A.I.C
+          </a>
+        </div>
+      </form>
+      {% if cliente.contrato_assinado_arquivo %}
+        <div style="margin-top:10px;font-size:12.5px;color:#7dd3fc;">
+          Contrato assinado anexado no sistema: <strong>{{ cliente.contrato_assinado_arquivo }}</strong> ({{ cliente.contrato_assinado_em }}). Lembre-se de anexar o PDF na conversa do WhatsApp.
+        </div>
+      {% else %}
+        <div style="margin-top:10px;font-size:12px;color:#94a3b8;">
+          Ao clicar em <strong>Salvar PDF e abrir WhatsApp</strong>, o arquivo fica registrado na pasta do caso e o WhatsApp abre com a mensagem pronta para você anexar o PDF.
+        </div>
+      {% endif %}
     </div>
   {% else %}
     <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
@@ -2388,46 +2407,11 @@ CLIENTE_CONTRATO_BODY = """
 </div>
 
 <script>
-  function abrirSeletorContratoAssinado() {
-    const inp = document.getElementById("input_contrato_assinado");
-    if (inp) inp.click();
-  }
-
-  function prepararEnvioContratoAssinado(input) {
+  function abrirPainelContratoAssinado() {
     const painel = document.getElementById("painel_envio_assinado");
-    const status = document.getElementById("status_contrato_assinado");
-    const linkWpp = document.getElementById("link_wpp_contrato_assinado");
-    if (!input.files || !input.files.length) return;
-
-    const arquivo = input.files[0];
-    const ehPdf = arquivo.type === "application/pdf" || arquivo.name.toLowerCase().endsWith(".pdf");
-    if (!ehPdf) {
-      if (painel) painel.style.display = "block";
-      if (status) status.textContent = "Selecione um arquivo válido em formato PDF.";
-      if (linkWpp) linkWpp.style.display = "none";
-      input.value = "";
-      return;
-    }
-
-    const clienteNome = "{{ (cliente.nome_razao or 'Cliente') | e }}";
-    const msg = `Olá A.I.C, segue o contrato assinado (${arquivo.name}) referente a ${clienteNome}.`;
-    const urlWpp = "{{ whatsapp_aic_url }}?text=" + encodeURIComponent(msg);
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(msg).catch(() => {});
-    }
-
-    if (linkWpp) {
-      linkWpp.href = urlWpp;
-      linkWpp.style.display = "inline-block";
-    }
+    const inp = document.getElementById("arquivo_contrato_assinado");
     if (painel) painel.style.display = "block";
-    if (status) {
-      status.innerHTML =
-        "Arquivo selecionado: <strong>" +
-        arquivo.name.replace(/</g, "&lt;") +
-        "</strong>. Clique no botão abaixo para abrir o WhatsApp e anexe este PDF na conversa.";
-    }
+    if (inp) inp.focus();
   }
 </script>
 """
@@ -2454,14 +2438,14 @@ CLIENTE_PAGAMENTO_BODY = """
         <label for="modalidade_pag">Modalidade de pagamento</label>
         <select id="modalidade_pag" name="modalidade" onchange="toggleParcelas()">
           <option value="50_50" {{ 'selected' if modalidade == '50_50' else '' }}>50/50% (padrão — 2 vezes)</option>
-          <option value="parcelado" {{ 'selected' if modalidade == 'parcelado' else '' }}>Parcelado (valor total)</option>
+          <option value="parcelado" {{ 'selected' if modalidade == 'parcelado' else '' }}>Parcelado (valor total pelo banco do cliente)</option>
         </select>
       </div>
       <div id="box_parcelas" style="{{ 'display:none;' if modalidade == '50_50' else '' }}">
-        <label for="qtd_parcelas">Número de parcelas</label>
+        <label for="qtd_parcelas">Número de parcelas (referência com o seu banco)</label>
         <select id="qtd_parcelas" name="parcelas">
           {% for n in range(2, 13) %}
-            <option value="{{ n }}" {{ 'selected' if n == parcelas else '' }}>{{ n }}x</option>
+            <option value="{{ n }}" {{ 'selected' if n == parcelas else '' }}>{{ n }}x no banco do cliente</option>
           {% endfor %}
         </select>
       </div>
@@ -2474,7 +2458,7 @@ CLIENTE_PAGAMENTO_BODY = """
   <h2>Código PIX Copia e Cola</h2>
   <div class="info-box">
     <div class="lbl">Resumo selecionado</div>
-    <div class="val">{{ descricao_plano }} — Valor a pagar agora: <strong>{{ valor_parcela_fmt }}</strong></div>
+    <div class="val">{{ descricao_plano }} — Valor do PIX: <strong>{{ valor_parcela_fmt }}</strong></div>
   </div>
 
   <label for="pix_code_box">Código PIX</label>
@@ -2482,9 +2466,7 @@ CLIENTE_PAGAMENTO_BODY = """
 
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
     <button type="button" class="btn-acao" onclick="copiarCodigoPix()">Copiar código PIX</button>
-    <a class="btn-wpp-aic" href="{{ link_comprovante_wpp }}" target="_blank" rel="noopener noreferrer">
-      Enviar comprovante
-    </a>
+    <a class="btn-wpp-aic" href="{{ link_comprovante_wpp }}" target="_blank" rel="noopener noreferrer">Enviar comprovante</a>
     <a class="btn-sec" href="/c/{{ token }}/contrato">Voltar ao contrato</a>
   </div>
   <div id="status_pix_copiado" style="margin-top:10px;font-size:12.5px;color:#7dd3fc;"></div>
@@ -2652,6 +2634,20 @@ def admin_excluir_cliente(cliente_id: str):
     return redirect(url_for("admin_clientes", aviso="Dados e pasta do cliente excluídos."))
 
 
+@app.route("/admin/cliente/<cliente_id>/contrato-assinado.pdf", methods=["GET"])
+@exigir_admin
+def admin_baixar_contrato_assinado(cliente_id: str):
+    estado = carregar_e_limpar_estado()
+    cliente = estado.get("clientes", {}).get(cliente_id)
+    if not cliente or not cliente.get("contrato_assinado_arquivo"):
+        return "<h3>Contrato assinado não disponível.</h3>", 404
+    caminho_pdf = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], cliente["contrato_assinado_arquivo"])
+    if not os.path.exists(caminho_pdf):
+        return "<h3>Arquivo não encontrado.</h3>", 404
+    nome_arq = limpar_nome_arquivo("Contrato_Assinado_AIC", cliente.get("nome_razao") or "Cliente")
+    return send_file(caminho_pdf, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
+
+
 @app.route("/admin/cliente/<cliente_id>/relatorio", methods=["GET", "POST"])
 @exigir_admin
 def admin_inserir_relatorio(cliente_id: str):
@@ -2762,10 +2758,16 @@ def admin_gerar_contrato():
     inv_nome = (f.get("investigado_nome") or "").strip()
     inv_tel = (f.get("investigado_telefone") or "").strip()
     inv_cpf = (f.get("investigado_cpf") or "").strip()
-    if not inv_nome or not inv_tel:
-        return "<h3>Nome completo e telefone do investigado são obrigatórios.</h3>", 400
+    if not inv_nome:
+        return "<h3>Nome completo do investigado é obrigatório.</h3>", 400
 
-    resumo_alvo = f"Nome: {inv_nome} | Telefone: {inv_tel}" + (f" | CPF: {inv_cpf}" if inv_cpf else "")
+    partes_alvo = [f"Nome: {inv_nome}"]
+    if inv_tel:
+        partes_alvo.append(f"Telefone: {inv_tel}")
+    if inv_cpf:
+        partes_alvo.append(f"CPF: {inv_cpf}")
+    resumo_alvo = " | ".join(partes_alvo)
+
     dados = {
         "modulo": f.get("modulo", "Levantamento de Dados"),
         "razao_social": f.get("razao_social", "").strip(),
@@ -2953,11 +2955,16 @@ def cliente_formulario(token: str):
         inv_tel = (f.get("investigado_telefone") or "").strip()
         inv_cpf = (f.get("investigado_cpf") or "").strip()
 
-        if not inv_nome or not inv_tel:
-            return "<h3>Nome completo e telefone do investigado são obrigatórios.</h3>", 400
+        if not inv_nome:
+            return "<h3>Nome completo do investigado é obrigatório.</h3>", 400
 
         razao_social = (f.get("razao_social") or cliente.get("nome_razao") or "").strip()
-        resumo_alvo = f"Nome: {inv_nome} | Telefone: {inv_tel}" + (f" | CPF: {inv_cpf}" if inv_cpf else "")
+        partes_alvo = [f"Nome: {inv_nome}"]
+        if inv_tel:
+            partes_alvo.append(f"Telefone: {inv_tel}")
+        if inv_cpf:
+            partes_alvo.append(f"CPF: {inv_cpf}")
+        resumo_alvo = " | ".join(partes_alvo)
 
         form_dados = {
             "modulo": modulo_atual,
@@ -3032,15 +3039,79 @@ def cliente_contrato(token: str):
         elif cliente.get("contrato_gerado"):
             lembrete_assinatura = True
 
+    nome_cli = cliente.get("nome_razao") or "Cliente"
+    arq_ass = cliente.get("contrato_assinado_arquivo") or ""
+    if arq_ass:
+        msg_wpp = f"Olá A.I.C, segue o contrato assinado ({arq_ass}) referente a {nome_cli}."
+    else:
+        msg_wpp = f"Olá A.I.C, segue o contrato assinado referente a {nome_cli}."
+    link_wpp_contrato = f"{WHATSAPP_AIC_URL}?text={urllib.parse.quote(msg_wpp)}"
+
+    aviso_contrato = ""
+    if request.args.get("enviado_wpp") == "1":
+        aviso_contrato = (
+            f"Arquivo {arq_ass or 'PDF'} salvo no sistema. O WhatsApp da A.I.C foi aberto em nova aba — "
+            "anexe o PDF assinado na conversa e envie."
+        )
+
     miolo = render_template_string(
         CLIENTE_CONTRATO_BODY,
         token=token,
         cliente=cliente,
         contrato_gerado=bool(cliente.get("contrato_gerado")),
         lembrete_assinatura=lembrete_assinatura,
+        aviso_contrato=aviso_contrato,
+        link_wpp_contrato=link_wpp_contrato,
         whatsapp_aic_url=WHATSAPP_AIC_URL,
     )
     return render_cliente_shell(cliente, miolo)
+
+
+@app.route("/c/<token>/contrato-assinado", methods=["POST"])
+def cliente_enviar_contrato_assinado(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    arq = request.files.get("arquivo_contrato_assinado")
+    if not arq or not arq.filename:
+        return redirect(url_for("cliente_contrato", token=token))
+
+    nome_limpo = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(arq.filename))
+    if not nome_limpo.lower().endswith(".pdf"):
+        nome_limpo = f"{nome_limpo}.pdf"
+
+    agora = datetime.now()
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        c_real = estado.get("clientes", {}).get(cliente["id"])
+        if c_real:
+            pasta = _garantir_pasta_cliente(c_real)
+            nome_salvo = f"contrato_assinado_{nome_limpo}"
+            arq.save(os.path.join(pasta, nome_salvo))
+            c_real["contrato_assinado_arquivo"] = nome_salvo
+            c_real["contrato_assinado_em"] = agora.strftime("%d/%m/%Y %H:%M")
+            c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+            _salvar_estado_locked(estado)
+            cliente = json.loads(json.dumps(c_real))
+
+    nome_cli = cliente.get("nome_razao") or "Cliente"
+    arq_ass = cliente.get("contrato_assinado_arquivo") or nome_limpo
+    msg_wpp = f"Olá A.I.C, segue o contrato assinado ({arq_ass}) referente a {nome_cli}."
+    url_wpp = f"{WHATSAPP_AIC_URL}?text={urllib.parse.quote(msg_wpp)}"
+
+    html_redir = f"""<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8" /><title>Abrindo WhatsApp...</title></head>
+<body style="background:#030712;color:#e2f1ff;font-family:Arial,sans-serif;padding:24px;">
+  <p>Contrato assinado salvo. Abrindo WhatsApp...</p>
+  <script>
+    window.open({json.dumps(url_wpp)}, "_blank", "noopener,noreferrer");
+    window.location.replace({json.dumps(url_for("cliente_contrato", token=token, enviado_wpp="1"))});
+  </script>
+</body>
+</html>"""
+    return html_redir
 
 
 @app.route("/c/<token>/contrato.pdf", methods=["GET"])
@@ -3077,8 +3148,10 @@ def cliente_pagamento(token: str):
             parcelas = 2
 
     if modalidade == "parcelado":
-        valor_parcela = round(valor_total / parcelas, 2) if valor_total > 0 else 0.0
-        descricao_plano = f"Parcelado em {parcelas}x de {formatar_brl(valor_parcela)}"
+        valor_parcela = round(valor_total, 2) if valor_total > 0 else 0.0
+        descricao_plano = (
+            f"Parcelado ({parcelas}x com o banco do cliente — PIX gerado no valor total de {formatar_brl(valor_parcela)})"
+        )
     else:
         modalidade = "50_50"
         valor_parcela = round(valor_total * 0.50, 2) if valor_total > 0 else 0.0
