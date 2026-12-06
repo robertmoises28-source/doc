@@ -1771,10 +1771,20 @@ HTML_ADMIN_BASE = """<!doctype html>
     .meta { font-size: 12px; color: #94a3b8; margin-bottom: 10px; }
     .acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .link-box {
-      margin-top: 12px; padding: 12px; border-radius: 6px;
-      background: #08101e; border: 1px solid #0284c7;
+      margin-top: 14px; padding: 14px; border-radius: 8px;
+      background: #08101e; border: 1px solid #38bdf8;
     }
-    .link-row { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+    .link-convite-header {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .link-convite-logo {
+      width: 56px; height: 56px; object-fit: cover; border-radius: 8px;
+      border: 1px solid #38bdf8; background: #0f172a; flex-shrink: 0;
+    }
+    .link-convite-texto {
+      font-size: 14px; font-weight: bold; color: #f8fafc; line-height: 1.4;
+    }
+    .link-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
     .link-row input { flex: 1; min-width: 240px; }
     .controle-flutuante {
       position: fixed;
@@ -1872,7 +1882,13 @@ ADMIN_CLIENTES_BODY = """
   </form>
   {% if link_gerado %}
     <div class="link-box">
-      <label>Link ativo gerado para o cliente — Módulo inicial: <strong>{{ modulo_selecionado }}</strong></label>
+      <div class="link-convite-header">
+        <img class="link-convite-logo" src="/logo-aic.jpg" alt="Logo A.I.C" />
+        <div>
+          <div class="link-convite-texto">Acesse a área do cliente da A.I.C Agência de Investigação Charlie</div>
+          <div style="font-size:12px;color:#7dd3fc;margin-top:2px;">Módulo inicial: <strong>{{ modulo_selecionado }}</strong></div>
+        </div>
+      </div>
       <div class="link-row">
         <input id="link_cli_input" type="text" value="{{ link_gerado }}" readonly />
         <button type="button" class="btn-sec" onclick="copiarLinkCli()">Copiar link</button>
@@ -2597,6 +2613,13 @@ def render_admin_shell(aba: str, conteudo: str):
 # ==============================================================================
 # ROTAS ADMINISTRATIVAS
 # ==============================================================================
+
+@app.route("/logo-aic.jpg", methods=["GET"])
+def servir_logo_aic():
+    if not os.path.exists(CAMINHO_LOGO):
+        return "", 404
+    return send_file(CAMINHO_LOGO, mimetype="image/jpeg")
+
 
 @app.route("/", methods=["GET"])
 def raiz():
