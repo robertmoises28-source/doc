@@ -177,6 +177,47 @@ def normalizar_texto(texto: str) -> str:
     )
 
 
+def normalizar_uf(uf_raw: str) -> str:
+    txt = normalizar_texto(uf_raw)
+    if not txt:
+        return "SP"
+    mapa_estados = {
+        "ac": "AC", "acre": "AC",
+        "al": "AL", "alagoas": "AL",
+        "ap": "AP", "amapa": "AP",
+        "am": "AM", "amazonas": "AM",
+        "ba": "BA", "bahia": "BA",
+        "ce": "CE", "ceara": "CE",
+        "df": "DF", "distrito federal": "DF",
+        "es": "ES", "espirito santo": "ES",
+        "go": "GO", "goias": "GO",
+        "ma": "MA", "maranhao": "MA",
+        "mt": "MT", "mato grosso": "MT",
+        "ms": "MS", "mato grosso do sul": "MS",
+        "mg": "MG", "minas gerais": "MG",
+        "pa": "PA", "para": "PA",
+        "pb": "PB", "paraiba": "PB",
+        "pr": "PR", "parana": "PR",
+        "pe": "PE", "pernambuco": "PE",
+        "pi": "PI", "piaui": "PI",
+        "rj": "RJ", "rio de janeiro": "RJ",
+        "rn": "RN", "rio grande do norte": "RN",
+        "rs": "RS", "rio grande do sul": "RS",
+        "ro": "RO", "rondonia": "RO",
+        "rr": "RR", "roraima": "RR",
+        "sc": "SC", "santa catarina": "SC",
+        "sp": "SP", "sao paulo": "SP",
+        "se": "SE", "sergipe": "SE",
+        "to": "TO", "tocantins": "TO",
+    }
+    if txt in mapa_estados:
+        return mapa_estados[txt]
+    m = re.search(r"\b([a-z]{2})\b", txt)
+    if m and m.group(1) in mapa_estados:
+        return mapa_estados[m.group(1)]
+    return uf_raw.strip().upper()[:2] or "SP"
+
+
 def slug_pasta_cliente(nome_razao: str, cliente_id: str) -> str:
     base = normalizar_texto(nome_razao)
     base = re.sub(r"[^a-z0-9]+", "_", base).strip("_")
@@ -357,7 +398,7 @@ def buscar_combustivel_sp() -> tuple[float, str]:
 
 
 def buscar_passagem_referencia(cidade: str, uf: str) -> tuple[float, str]:
-    uf_limpa = (uf or "SP").strip().upper()
+    uf_limpa = normalizar_uf(uf)
     if uf_limpa == "SP":
         return 0.0, "Isento (Estado de SP)"
     if HAS_REQUESTS and requests:
@@ -388,7 +429,7 @@ def buscar_passagem_referencia(cidade: str, uf: str) -> tuple[float, str]:
 
 def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
     cidade_limpa = (cidade or "").strip()
-    uf_limpa = (uf or "SP").strip().upper()
+    uf_limpa = normalizar_uf(uf)
     bairro_limpo = (bairro or "").strip()
 
     if not cidade_limpa:
@@ -488,7 +529,7 @@ def calcular_orcamento_oculto(
     dias_campo: int = 7,
 ) -> dict:
     cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
-    uf_limpa = (uf or "SP").strip().upper()
+    uf_limpa = normalizar_uf(uf)
     bairro_limpo = (bairro or "").strip()
     prazo_txt = formatar_prazo_dias(prazo_raw)
     dias_prazo = extrair_dias_corridos(prazo_txt)
@@ -1708,7 +1749,7 @@ ADMIN_CLIENTES_BODY = """
 <div class="card">
   <h3>Área do Cliente — Gerar Link da Proposta</h3>
   <p style="margin:0 0 10px; font-size:13px; color:#cbd5e1;">
-    Gere um link para o cliente inserir nome/razão social, cidade (e bairro em Piracicaba) e prazo, calcular o orçamento e seguir até o contrato e relatório.
+    Gere um link para o cliente inserir nome/razão social, cidade, estado (e bairro em Piracicaba) e prazo, calcular o orçamento e seguir até o contrato e relatório.
   </p>
   <form method="post" action="/admin/gerar-link-cliente" style="margin:0;">
     <button type="submit" class="btn-prim">Área do cliente (gerar link)</button>
@@ -2014,6 +2055,38 @@ CLIENTE_PROPOSTA_BODY = """
         <div>
           <label for="cidade">Cidade onde será feito</label>
           <input id="cidade" type="text" name="cidade" oninput="toggleBairro()" required />
+        </div>
+        <div>
+          <label for="estado">Estado (UF)</label>
+          <select id="estado" name="estado">
+            <option value="SP" selected>SP — São Paulo</option>
+            <option value="AC">AC — Acre</option>
+            <option value="AL">AL — Alagoas</option>
+            <option value="AP">AP — Amapá</option>
+            <option value="AM">AM — Amazonas</option>
+            <option value="BA">BA — Bahia</option>
+            <option value="CE">CE — Ceará</option>
+            <option value="DF">DF — Distrito Federal</option>
+            <option value="ES">ES — Espírito Santo</option>
+            <option value="GO">GO — Goiás</option>
+            <option value="MA">MA — Maranhão</option>
+            <option value="MT">MT — Mato Grosso</option>
+            <option value="MS">MS — Mato Grosso do Sul</option>
+            <option value="MG">MG — Minas Gerais</option>
+            <option value="PA">PA — Pará</option>
+            <option value="PB">PB — Paraíba</option>
+            <option value="PR">PR — Paraná</option>
+            <option value="PE">PE — Pernambuco</option>
+            <option value="PI">PI — Piauí</option>
+            <option value="RJ">RJ — Rio de Janeiro</option>
+            <option value="RN">RN — Rio Grande do Norte</option>
+            <option value="RS">RS — Rio Grande do Sul</option>
+            <option value="RO">RO — Rondônia</option>
+            <option value="RR">RR — Roraima</option>
+            <option value="SC">SC — Santa Catarina</option>
+            <option value="SE">SE — Sergipe</option>
+            <option value="TO">TO — Tocantins</option>
+          </select>
         </div>
         <div id="bloco_bairro">
           <label for="bairro">Bairro (se for em Piracicaba)</label>
@@ -2558,6 +2631,7 @@ def cliente_calcular_proposta(token: str):
     f = request.form
     nome_razao = (f.get("nome_razao") or "").strip()
     cidade = (f.get("cidade") or "").strip()
+    estado_uf = normalizar_uf(f.get("estado") or "SP")
     bairro = (f.get("bairro") or "").strip()
     prazo = (f.get("prazo") or "").strip()
     modulo = (f.get("modulo") or "Investigação Social").strip()
@@ -2568,6 +2642,7 @@ def cliente_calcular_proposta(token: str):
         bairro=bairro,
         prazo_raw=prazo,
         modulo=modulo,
+        uf=estado_uf,
     )
     agora = datetime.now()
     with ESTADO_LOCK:
