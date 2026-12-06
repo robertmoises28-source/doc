@@ -15,7 +15,6 @@ from functools import wraps
 
 from flask import (
     Flask,
-    jsonify,
     make_response,
     redirect,
     render_template_string,
@@ -51,12 +50,10 @@ PRAZO_PADRAO_CASO = "20 dias corridos"
 
 TELEFONE_CONTATO_DIGITOS = "19990256320"
 WHATSAPP_AIC_URL = f"https://wa.me/55{TELEFONE_CONTATO_DIGITOS}"
-ASSINATURA_RESPONSAVEL = "Robert Moises Eduardo da Silva"
-ASSINATURA_AGENCIA = "A.I.C — Agência de Investigação Charlie"
-ASSINATURA_IM = "687906"
-ASSINATURA_EMAIL = "charlie.investigacaosp@gmail.com"
-ASSINATURA_TELEFONE = "(19) 99025-6320"
-ASSINATURA_BASE = "Piracicaba - SP"
+
+CHAVE_PIX_PAGAMENTO = "19989317739"
+RECEBEDOR_PIX_NOME = "ROBERT MOISES EDUARDO DA SILVA"
+RECEBEDOR_PIX_CIDADE = "PIRACICABA"
 
 USUARIO_ADMIN = os.environ.get("AIC_USER", "charliesp")
 SENHA_ADMIN = os.environ.get("AIC_PASS", "102030")
@@ -252,6 +249,53 @@ def limpar_nome_arquivo(prefixo: str, identificador: str) -> str:
     return f"{prefixo}_{base}.pdf"
 
 
+def _tlv(tag: str, valor: str) -> str:
+    return f"{tag}{len(valor):02d}{valor}"
+
+
+def _crc16_ccitt(payload_sem_crc: str) -> str:
+    crc = 0xFFFF
+    polinomio = 0x1021
+    for b in payload_sem_crc.encode("utf-8"):
+        crc ^= b << 8
+        for _ in range(8):
+            if crc & 0x8000:
+                crc = ((crc << 1) ^ polinomio) & 0xFFFF
+            else:
+                crc = (crc << 1) & 0xFFFF
+    return f"{crc:04X}"
+
+
+def gerar_codigo_pix_copia_cola(valor: float, txid: str = "AICPAG") -> str:
+    chave = CHAVE_PIX_PAGAMENTO.strip()
+    nome = unicodedata.normalize("NFD", RECEBEDOR_PIX_NOME)
+    nome = "".join(ch for ch in nome if unicodedata.category(ch) != "Mn")[:25].ljust(1)
+    cidade = unicodedata.normalize("NFD", RECEBEDOR_PIX_CIDADE)
+    cidade = "".join(ch for ch in cidade if unicodedata.category(ch) != "Mn")[:15].ljust(1)
+    txid_limpo = re.sub(r"[^A-Za-z0-9]", "", txid or "AICPAG")[:25] or "AICPAG"
+
+    gui = _tlv("00", "br.gov.bcb.pix")
+    chave_tlv = _tlv("01", chave)
+    merchant_account_info = _tlv("26", gui + chave_tlv)
+
+    valor_str = f"{max(0.01, float(valor)):.2f}"
+    add_data = _tlv("05", txid_limpo)
+
+    parcial = (
+        _tlv("00", "01")
+        + merchant_account_info
+        + _tlv("52", "0000")
+        + _tlv("53", "986")
+        + _tlv("54", valor_str)
+        + _tlv("58", "BR")
+        + _tlv("59", nome)
+        + _tlv("60", cidade)
+        + _tlv("62", add_data)
+        + "6304"
+    )
+    return parcial + _crc16_ccitt(parcial)
+
+
 def _gerar_token_admin(usuario: str) -> str:
     sig = hmac.new(CHAVE_SESSAO, usuario.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{usuario}:{sig}"
@@ -432,12 +476,6 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
         "pracas": pracas_detectadas,
         "fonte_rota": fonte_rota,
     }
-
-
-def _num(valor, padrao: float) -> float:
-    if valor is None or str(valor).strip() == "":
-        return padrao
-    return float(str(valor).replace(",", "."))
 
 
 def calcular_orcamento_oculto(
@@ -1896,7 +1934,7 @@ CLIENTE_BASE = """<!doctype html>
     .btn-wpp-aic {
       background: #128c7e; color: #ffffff; border: 1px solid #25d366;
       padding: 10px 15px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 13px;
-      display: inline-block;
+      display: inline-block; cursor: pointer;
     }
     .card {
       background: rgba(7, 17, 36, 0.94); border: 1px solid rgba(0, 229, 255, 0.32);
@@ -1975,7 +2013,7 @@ CLIENTE_PROPOSTA_BODY = """
         </div>
         <div>
           <label for="cidade">Cidade onde será feito</label>
-          <input id="cidade" type="text" name="cidade" id="campo_cidade" oninput="toggleBairro()" required />
+          <input id="cidade" type="text" name="cidade" oninput="toggleBairro()" required />
         </div>
         <div id="bloco_bairro">
           <label for="bairro">Bairro (se for em Piracicaba)</label>
@@ -1989,6 +2027,14 @@ CLIENTE_PROPOSTA_BODY = """
       <button type="submit" class="btn-calc">Calcular orçamento</button>
     </form>
   </div>
+  <script>
+    function toggleBairro() {
+      const c = (document.getElementById("cidade").value || "").trim().toLowerCase();
+      const b = document.getElementById("bloco_bairro");
+      if (b) b.style.display = c.includes("piracicaba") ? "block" : "none";
+    }
+    toggleBairro();
+  </script>
 {% else %}
   <div class="card">
     <h2>Proposta de Serviços</h2>
@@ -2038,12 +2084,7 @@ CLIENTE_FORMULARIO_BODY = """
 CLIENTE_CONTRATO_BODY = """
 {% if lembrete_assinatura %}
   <div class="alerta-lembrete">
-    <strong>Lembrete importante:</strong> Baixe o contrato em PDF e envie assinado via WhatsApp para a <strong>A.I.C</strong>.
-    <div style="margin-top:10px;">
-      <a class="btn-wpp-aic" href="{{ whatsapp_aic_url }}" target="_blank" rel="noopener noreferrer">
-        Enviar contrato assinado via WhatsApp para A.I.C
-      </a>
-    </div>
+    <strong>Lembrete importante:</strong> Baixe o contrato em PDF, assine e envie via WhatsApp para a <strong>A.I.C</strong>.
   </div>
 {% endif %}
 
@@ -2053,11 +2094,22 @@ CLIENTE_CONTRATO_BODY = """
     <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
       Contrato gerado. Os dados do formulário foram removidos do servidor, mantendo apenas o orçamento e o acompanhamento do caso.
     </p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
       <a class="btn-acao" href="/c/{{ token }}/contrato.pdf">Gerar contrato em PDF</a>
+      <a class="btn-acao" href="/c/{{ token }}/pagamento">Pagar</a>
+      <button type="button" class="btn-wpp-aic" onclick="abrirSeletorContratoAssinado()">Enviar contrato assinado</button>
       <a class="btn-sec" href="/c/{{ token }}/relatorio">Acessar relatório</a>
       <a class="btn-sec" href="/c/{{ token }}">Voltar à proposta</a>
     </div>
+
+    <input
+      id="input_contrato_assinado"
+      type="file"
+      accept="application/pdf,.pdf"
+      style="display:none;"
+      onchange="enviarContratoAssinadoWhatsApp(this)"
+    />
+    <div id="status_contrato_assinado" style="margin-top:10px;font-size:12.5px;color:#7dd3fc;"></div>
   {% else %}
     <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
       Preencha o formulário para gerar o contrato.
@@ -2065,6 +2117,114 @@ CLIENTE_CONTRATO_BODY = """
     <a class="btn-acao" href="/c/{{ token }}/formulario">Ir para o formulário</a>
   {% endif %}
 </div>
+
+<script>
+  function abrirSeletorContratoAssinado() {
+    const inp = document.getElementById("input_contrato_assinado");
+    if (inp) inp.click();
+  }
+
+  function enviarContratoAssinadoWhatsApp(input) {
+    const status = document.getElementById("status_contrato_assinado");
+    if (!input.files || !input.files.length) return;
+
+    const arquivo = input.files[0];
+    const ehPdf = arquivo.type === "application/pdf" || arquivo.name.toLowerCase().endsWith(".pdf");
+    if (!ehPdf) {
+      if (status) status.textContent = "Selecione um arquivo em formato PDF.";
+      input.value = "";
+      return;
+    }
+
+    if (status) {
+      status.textContent = "PDF selecionado: " + arquivo.name + ". Abrindo WhatsApp para envio...";
+    }
+
+    const clienteNome = "{{ (cliente.nome_razao or 'Cliente') | e }}";
+    const msg = `Olá A.I.C, segue o contrato assinado (${arquivo.name}) referente a ${clienteNome}.`;
+    const urlWpp = "{{ whatsapp_aic_url }}?text=" + encodeURIComponent(msg);
+    window.open(urlWpp, "_blank", "noopener,noreferrer");
+  }
+</script>
+"""
+
+CLIENTE_PAGAMENTO_BODY = """
+<div class="card">
+  <h2>Pagamento — PIX</h2>
+  <div class="info-box">
+    <div class="lbl">Cliente / Razão Social</div>
+    <div class="val">{{ cliente.nome_razao or 'Cliente' }}</div>
+  </div>
+  <div class="info-box">
+    <div class="lbl">Valor Total do Orçamento</div>
+    <div class="val" style="font-size:18px;font-weight:800;color:#00e5ff;">{{ valor_total_fmt }}</div>
+  </div>
+  <div class="info-box">
+    <div class="lbl">Chave PIX e Favorecido</div>
+    <div class="val">{{ chave_pix }} — {{ favorecido_pix }}</div>
+  </div>
+
+  <form method="post" action="/c/{{ token }}/pagamento" style="margin-top:14px;">
+    <div class="grid-2">
+      <div>
+        <label for="modalidade_pag">Modalidade de pagamento</label>
+        <select id="modalidade_pag" name="modalidade" onchange="toggleParcelas()">
+          <option value="50_50" {{ 'selected' if modalidade == '50_50' else '' }}>50/50% (padrão — 2 vezes)</option>
+          <option value="parcelado" {{ 'selected' if modalidade == 'parcelado' else '' }}>Parcelado (valor total)</option>
+        </select>
+      </div>
+      <div id="box_parcelas" style="{{ 'display:none;' if modalidade == '50_50' else '' }}">
+        <label for="qtd_parcelas">Número de parcelas</label>
+        <select id="qtd_parcelas" name="parcelas">
+          {% for n in range(2, 13) %}
+            <option value="{{ n }}" {{ 'selected' if n == parcelas else '' }}>{{ n }}x</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <button type="submit" class="btn-calc">Gerar código PIX</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Código PIX Copia e Cola</h2>
+  <div class="info-box">
+    <div class="lbl">Resumo selecionado</div>
+    <div class="val">{{ descricao_plano }} — Valor a pagar agora: <strong>{{ valor_parcela_fmt }}</strong></div>
+  </div>
+
+  <label for="pix_code_box">Código PIX</label>
+  <input id="pix_code_box" type="text" value="{{ codigo_pix }}" readonly style="margin-bottom:12px;" />
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+    <button type="button" class="btn-acao" onclick="copiarCodigoPix()">Copiar código PIX</button>
+    <a class="btn-wpp-aic" href="{{ link_comprovante_wpp }}" target="_blank" rel="noopener noreferrer">
+      Enviar comprovante
+    </a>
+    <a class="btn-sec" href="/c/{{ token }}/contrato">Voltar ao contrato</a>
+  </div>
+  <div id="status_pix_copiado" style="margin-top:10px;font-size:12.5px;color:#7dd3fc;"></div>
+</div>
+
+<script>
+  function toggleParcelas() {
+    const sel = document.getElementById("modalidade_pag");
+    const box = document.getElementById("box_parcelas");
+    if (!sel || !box) return;
+    box.style.display = sel.value === "parcelado" ? "block" : "none";
+  }
+
+  function copiarCodigoPix() {
+    const inp = document.getElementById("pix_code_box");
+    const st = document.getElementById("status_pix_copiado");
+    if (!inp) return;
+    navigator.clipboard.writeText(inp.value).catch(() => {
+      inp.select();
+      document.execCommand("copy");
+    });
+    if (st) st.textContent = "Código PIX copiado.";
+  }
+</script>
 """
 
 CLIENTE_RELATORIO_BODY = """
@@ -2527,6 +2687,7 @@ def cliente_contrato(token: str):
     miolo = render_template_string(
         CLIENTE_CONTRATO_BODY,
         token=token,
+        cliente=cliente,
         contrato_gerado=bool(cliente.get("contrato_gerado")),
         lembrete_assinatura=lembrete_assinatura,
         whatsapp_aic_url=WHATSAPP_AIC_URL,
@@ -2544,6 +2705,67 @@ def cliente_contrato_pdf(token: str):
         return "<h3>Arquivo do contrato não encontrado.</h3>", 404
     nome_arq = limpar_nome_arquivo("Contrato_AIC", cliente.get("nome_razao") or "Cliente")
     return send_file(caminho_pdf, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
+
+
+@app.route("/c/<token>/pagamento", methods=["GET", "POST"])
+def cliente_pagamento(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    prop = cliente.get("proposta") or {}
+    valor_total = float(prop.get("valor_numerico") or 0.0)
+    if valor_total <= 0:
+        valor_total = float(parse_valor_moeda(str(prop.get("investimento") or "")) or 0.0)
+
+    modalidade = "50_50"
+    parcelas = 2
+
+    if request.method == "POST":
+        modalidade = (request.form.get("modalidade") or "50_50").strip()
+        try:
+            parcelas = max(2, min(12, int(request.form.get("parcelas") or 2)))
+        except ValueError:
+            parcelas = 2
+
+    if modalidade == "parcelado":
+        valor_parcela = round(valor_total / parcelas, 2) if valor_total > 0 else 0.0
+        descricao_plano = f"Parcelado em {parcelas}x de {formatar_brl(valor_parcela)}"
+    else:
+        modalidade = "50_50"
+        valor_parcela = round(valor_total * 0.50, 2) if valor_total > 0 else 0.0
+        descricao_plano = (
+            f"Modo 50/50% (1ª parcela 50%: {formatar_brl(valor_parcela)} / "
+            f"2ª parcela 50%: {formatar_brl(round(valor_total - valor_parcela, 2))})"
+        )
+
+    codigo_pix = gerar_codigo_pix_copia_cola(
+        valor=valor_parcela if valor_parcela > 0 else 1.00,
+        txid=f"AIC{cliente['id'][:8]}",
+    )
+
+    nome_cli = cliente.get("nome_razao") or "Cliente"
+    msg_comp = (
+        f"Olá A.I.C, segue o comprovante de pagamento PIX referente a {nome_cli}. "
+        f"Plano: {descricao_plano} | Valor: {formatar_brl(valor_parcela)}."
+    )
+    link_comprovante_wpp = f"{WHATSAPP_AIC_URL}?text={urllib.parse.quote(msg_comp)}"
+
+    miolo = render_template_string(
+        CLIENTE_PAGAMENTO_BODY,
+        token=token,
+        cliente=cliente,
+        valor_total_fmt=formatar_brl(valor_total),
+        valor_parcela_fmt=formatar_brl(valor_parcela),
+        descricao_plano=descricao_plano,
+        modalidade=modalidade,
+        parcelas=parcelas,
+        chave_pix=CHAVE_PIX_PAGAMENTO,
+        favorecido_pix=RECEBEDOR_PIX_NOME.title(),
+        codigo_pix=codigo_pix,
+        link_comprovante_wpp=link_comprovante_wpp,
+    )
+    return render_cliente_shell(cliente, miolo)
 
 
 @app.route("/c/<token>/relatorio", methods=["GET"])
