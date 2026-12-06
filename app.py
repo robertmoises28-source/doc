@@ -1,22 +1,69 @@
+import hashlib
+import hmac
 import io
 import json
+import math
 import os
 import re
 import secrets
-from datetime import datetime
-from flask import Flask, request, send_file, render_template_string, redirect, url_for
+import shutil
+import threading
+import unicodedata
+import urllib.parse
+from datetime import datetime, timedelta
+from functools import wraps
+
+from flask import (
+    Flask,
+    jsonify,
+    make_response,
+    redirect,
+    render_template_string,
+    request,
+    send_file,
+    url_for,
+)
 from PIL import Image as PILImage, ImageOps
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+try:
+    import requests
+    HAS_REQUESTS = True
+except ImportError:
+    requests = None
+    HAS_REQUESTS = False
+
 app = Flask(__name__)
 
 PASTA_BASE = os.path.dirname(os.path.abspath(__file__))
-PASTA_DADOS = os.path.join(PASTA_BASE, "data")
-ARQUIVO_FILA = os.path.join(PASTA_DADOS, "fila_clientes.json")
+PASTA_DADOS = os.environ.get("AIC_DATA_DIR", os.path.join(PASTA_BASE, "data"))
+PASTA_CLIENTES = os.path.join(PASTA_DADOS, "clientes")
+ARQUIVO_ESTADO = os.path.join(PASTA_DADOS, "estado_unificado.json")
 CAMINHO_LOGO = os.path.join(PASTA_BASE, "logo-aic.jpg")
+
+BASE_LAT = -22.6940472
+BASE_LON = -47.6552268
+ORIGEM_ORCAMENTO_LABEL = "Piracicaba - SP"
+PRAZO_PADRAO_CASO = "20 dias corridos"
+
+TELEFONE_CONTATO_DIGITOS = "19990256320"
+WHATSAPP_AIC_URL = f"https://wa.me/55{TELEFONE_CONTATO_DIGITOS}"
+ASSINATURA_RESPONSAVEL = "Robert Moises Eduardo da Silva"
+ASSINATURA_AGENCIA = "A.I.C — Agência de Investigação Charlie"
+ASSINATURA_IM = "687906"
+ASSINATURA_EMAIL = "charlie.investigacaosp@gmail.com"
+ASSINATURA_TELEFONE = "(19) 99025-6320"
+ASSINATURA_BASE = "Piracicaba - SP"
+
+USUARIO_ADMIN = os.environ.get("AIC_USER", "charliesp")
+SENHA_ADMIN = os.environ.get("AIC_PASS", "102030")
+CHAVE_SESSAO = os.environ.get("AIC_SECRET_KEY", secrets.token_hex(32)).encode("utf-8")
+NOME_COOKIE_ADMIN = "aic_admin_sessao"
+
+ESTADO_LOCK = threading.Lock()
 
 MODULOS = [
     "Trabalhista",
@@ -78,6 +125,572 @@ TEXTO_METODOLOGIA_PADRAO = (
     "requisitado pela autoridade competente."
 )
 
+PASSAGENS_REFERENCIA_SP = {
+    "AC": 2450.00, "AL": 1650.00, "AP": 2300.00, "AM": 2200.00, "BA": 1250.00,
+    "CE": 1550.00, "DF": 780.00, "ES": 820.00, "GO": 790.00, "MA": 1750.00,
+    "MT": 1150.00, "MS": 920.00, "MG": 680.00, "PA": 1850.00, "PB": 1620.00,
+    "PR": 560.00, "PE": 1520.00, "PI": 1700.00, "RJ": 540.00, "RN": 1650.00,
+    "RS": 790.00, "RO": 2100.00, "RR": 2650.00, "SC": 620.00, "SE": 1580.00,
+    "TO": 1480.00,
+}
+
+PRACAS_PEDAGIO_SP = [
+    ("Saltinho (SP-308)", -22.8458, -47.6244, 11.40),
+    ("Capivari (SP-308)", -22.9765, -47.5236, 11.40),
+    ("Santa Bárbara d'Oeste (SP-304)", -22.7539, -47.4142, 11.80),
+    ("Sumaré / Hortolândia (SP-330 Anhanguera)", -22.8390, -47.2115, 13.90),
+    ("Valinhos / Vinhedo (SP-330 Anhanguera)", -23.0142, -46.9936, 13.90),
+    ("Campo Limpo Paulista / Caieiras (SP-348 Bandeirantes)", -23.2580, -46.7940, 14.60),
+    ("Perus / Franco da Rocha (SP-348 Bandeirantes)", -23.3680, -46.7420, 14.60),
+    ("Rio Claro (SP-310 Washington Luís)", -22.4450, -47.5580, 12.60),
+    ("Araras (SP-330 Anhanguera)", -22.3560, -47.3840, 13.90),
+    ("Pirassununga (SP-330 Anhanguera)", -21.9950, -47.4250, 13.90),
+    ("São Carlos / Itirapina (SP-310 Washington Luís)", -22.1480, -47.7420, 12.60),
+    ("Araraquara (SP-310 Washington Luís)", -21.7940, -48.1760, 12.60),
+    ("Jaboticabal / Guariba (SP-333 / SP-326)", -21.3560, -48.3520, 12.10),
+    ("Itu (SP-075)", -23.2640, -47.2990, 12.90),
+    ("Boituva (SP-280 Castelo Branco)", -23.2830, -47.6740, 13.40),
+    ("Araçariguama / São Roque (SP-280 Castelo Branco)", -23.4370, -47.0630, 13.40),
+    ("Itatiba (SP-065 Dom Pedro I)", -23.0050, -46.8420, 15.20),
+    ("Igaratá (SP-065 Dom Pedro I)", -23.2040, -46.1560, 15.20),
+    ("Jacareí / São José dos Campos (SP-070 Carvalho Pinto)", -23.2620, -45.9280, 14.40),
+    ("Cubatão / Imigrantes (SP-160)", -23.8420, -46.4250, 29.80),
+    ("Jaú / Brotas (SP-225)", -22.2950, -48.5580, 11.90),
+    ("Agudos / Bauru (SP-225)", -22.3340, -48.9860, 11.90),
+]
+
+MESES_PT = {
+    1: "janeiro", 2: "fevereiro", 3: "março", 4: "abril",
+    5: "maio", 6: "junho", 7: "julho", 8: "agosto",
+    9: "setembro", 10: "outubro", 11: "novembro", 12: "dezembro",
+}
+
+COR_PRIMARIA = colors.HexColor("#0f172a")
+COR_DESTAQUE = colors.HexColor("#0369a1")
+COR_FUNDO_CAB = colors.HexColor("#f1f5f9")
+COR_BORDA = colors.HexColor("#cbd5e1")
+COR_TEXTO_SUAVE = colors.HexColor("#475569")
+
+
+def normalizar_texto(texto: str) -> str:
+    limpo = re.sub(r"\s+", " ", texto or "").strip().lower()
+    return "".join(
+        ch for ch in unicodedata.normalize("NFD", limpo)
+        if unicodedata.category(ch) != "Mn"
+    )
+
+
+def slug_pasta_cliente(nome_razao: str, cliente_id: str) -> str:
+    base = normalizar_texto(nome_razao)
+    base = re.sub(r"[^a-z0-9]+", "_", base).strip("_")
+    if not base:
+        base = "cliente"
+    return f"{base[:45]}_{cliente_id[:6]}"
+
+
+def formatar_brl(valor: float) -> str:
+    return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def formatar_numero_br(quantia: float) -> str:
+    s = f"{quantia:,.2f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def arredondar_comercial(valor: float, modo: str = "dezena") -> float:
+    modo_limpo = (modo or "dezena").strip().lower()
+    if modo_limpo == "exato":
+        return round(valor, 2)
+    if modo_limpo == "centena":
+        return float(round(valor / 100.0) * 100.0)
+    return float(round(valor / 10.0) * 10.0)
+
+
+def extrair_dias_corridos(prazo_raw: str | None) -> int:
+    texto = (prazo_raw or "").strip()
+    m = re.search(r"(\d+)", texto)
+    if m:
+        return max(1, int(m.group(1)))
+    return 20
+
+
+def formatar_prazo_dias(prazo_raw: str | None) -> str:
+    limpo = re.sub(r"\s+", " ", (prazo_raw or "").strip())
+    if not limpo:
+        return PRAZO_PADRAO_CASO
+    if re.fullmatch(r"\d+", limpo):
+        qtd = int(limpo)
+        return f"{qtd} {'dia' if qtd == 1 else 'dias'} corridos"
+    if re.fullmatch(r"\d+\s*dias?", limpo, flags=re.IGNORECASE):
+        return f"{limpo} corridos"
+    return limpo
+
+
+def data_extenso_br(dt: datetime) -> str:
+    return f"{dt.day:02d} de {MESES_PT[dt.month]} de {dt.year}"
+
+
+def parse_valor_moeda(valor_str: str) -> float | None:
+    if not valor_str:
+        return None
+    limpo = re.sub(r"[^\d,\.]", "", str(valor_str).strip())
+    if not limpo:
+        return None
+    if "," in limpo and "." in limpo:
+        limpo = limpo.replace(".", "").replace(",", ".")
+    elif "," in limpo:
+        limpo = limpo.replace(",", ".")
+    try:
+        return float(limpo)
+    except ValueError:
+        return None
+
+
+def limpar_nome_arquivo(prefixo: str, identificador: str) -> str:
+    limpo = re.sub(r"[^A-Za-z0-9_-]+", "_", (identificador or "").strip())[:35].strip("_")
+    base = limpo if limpo else prefixo
+    return f"{prefixo}_{base}.pdf"
+
+
+def _gerar_token_admin(usuario: str) -> str:
+    sig = hmac.new(CHAVE_SESSAO, usuario.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{usuario}:{sig}"
+
+
+def _token_admin_valido(token: str) -> bool:
+    if not token or ":" not in token:
+        return False
+    u, s = token.split(":", 1)
+    esperado = hmac.new(CHAVE_SESSAO, u.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(u, USUARIO_ADMIN) and hmac.compare_digest(s, esperado)
+
+
+def admin_autenticado() -> bool:
+    raw_cookie = request.cookies.get(NOME_COOKIE_ADMIN, "")
+    return _token_admin_valido(raw_cookie)
+
+
+def exigir_admin(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not admin_autenticado():
+            return redirect(url_for("login_admin", next=request.path))
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+def distancia_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371.0
+    p1 = math.radians(lat1)
+    p2 = math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def periculosidade_por_cidade(cidade: str) -> float:
+    return 50.00 if normalizar_texto(cidade) == "piracicaba" else 100.00
+
+
+def buscar_combustivel_sp() -> tuple[float, str]:
+    padrao = 6.09
+    if not (HAS_REQUESTS and requests):
+        return padrao, "Referência ANP Piracicaba/SP"
+    try:
+        resp = requests.get(
+            "https://precos.petrobras.com.br/selecao-de-estados-gasolina",
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=6,
+        )
+        if resp.status_code == 200:
+            match = re.search(r"São Paulo.*?R\$\s*(\d+[,\.]\d{2})", resp.text, re.DOTALL | re.IGNORECASE)
+            if match:
+                return float(match.group(1).replace(",", ".")), "Petrobras / ANP (SP)"
+    except Exception:
+        pass
+    return padrao, "Referência ANP Piracicaba/SP"
+
+
+def buscar_passagem_referencia(cidade: str, uf: str) -> tuple[float, str]:
+    uf_limpa = (uf or "SP").strip().upper()
+    if uf_limpa == "SP":
+        return 0.0, "Isento (Estado de SP)"
+    if HAS_REQUESTS and requests:
+        try:
+            consulta = f"passagem aerea ida e volta {cidade} {uf_limpa} preco reais"
+            resp = requests.get(
+                "https://duckduckgo.com/html/",
+                params={"q": consulta},
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=6,
+            )
+            if resp.status_code == 200:
+                valores = re.findall(r"R\$\s*(\d{3,4}(?:[.,]\d{2})?)", resp.text)
+                nums = []
+                for v in valores:
+                    try:
+                        n = float(v.replace(".", "").replace(",", "."))
+                        if 350.0 <= n <= 5500.0:
+                            nums.append(n)
+                    except ValueError:
+                        continue
+                if nums:
+                    return round(sum(nums[:3]) / len(nums[:3]), 2), f"Pesquisa Web ({cidade}-{uf_limpa})"
+        except Exception:
+            pass
+    return PASSAGENS_REFERENCIA_SP.get(uf_limpa, 1350.00), f"Tabela de referência SP->{uf_limpa}"
+
+
+def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
+    cidade_limpa = (cidade or "").strip()
+    uf_limpa = (uf or "SP").strip().upper()
+    bairro_limpo = (bairro or "").strip()
+
+    if not cidade_limpa:
+        return {
+            "km_ida": 0.0, "qtd_pedagios": 0, "valor_pedagio_un": 0.0,
+            "pedagio_ida_volta": 0.0, "rota_coords": [], "pracas": [],
+            "fonte_rota": "Sem destino",
+        }
+
+    if normalizar_texto(cidade_limpa) == "piracicaba" and not bairro_limpo:
+        return {
+            "km_ida": 0.0, "qtd_pedagios": 0, "valor_pedagio_un": 0.0,
+            "pedagio_ida_volta": 0.0, "rota_coords": [], "pracas": [],
+            "fonte_rota": "Base local Piracicaba",
+        }
+
+    if normalizar_texto(cidade_limpa) == "piracicaba" and bairro_limpo:
+        destino_query = f"{bairro_limpo}, Piracicaba, {uf_limpa}, Brasil"
+    else:
+        destino_query = f"{cidade_limpa}, {uf_limpa}, Brasil"
+
+    km_ida = 0.0
+    rota_coords: list[list[float]] = []
+    fonte_rota = "Estimativa local"
+
+    if HAS_REQUESTS and requests:
+        try:
+            r_geo = requests.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": destino_query, "format": "json", "limit": 1},
+                headers={"User-Agent": "Mozilla/5.0 AIC_Unificado/1.0"},
+                timeout=8,
+            )
+            dados_geo = r_geo.json()
+            if dados_geo:
+                dest_lat = float(dados_geo[0]["lat"])
+                dest_lon = float(dados_geo[0]["lon"])
+                osrm_url = (
+                    f"http://router.project-osrm.org/route/v1/driving/"
+                    f"{BASE_LON},{BASE_LAT};{dest_lon},{dest_lat}"
+                    f"?overview=full&geometries=geojson"
+                )
+                r_rota = requests.get(
+                    osrm_url,
+                    headers={"User-Agent": "Mozilla/5.0 AIC_Unificado/1.0"},
+                    timeout=8,
+                )
+                dados_rota = r_rota.json()
+                if dados_rota.get("code") == "Ok":
+                    rota = dados_rota["routes"][0]
+                    km_ida = round(rota["distance"] / 1000.0, 1)
+                    coords_lon_lat = rota.get("geometry", {}).get("coordinates", [])
+                    rota_coords = [[c[1], c[0]] for c in coords_lon_lat[::3]]
+                    fonte_rota = "OpenStreetMap / OSRM"
+        except Exception:
+            pass
+
+    pracas_detectadas: list[str] = []
+    if normalizar_texto(cidade_limpa) != "piracicaba" and km_ida > 15 and rota_coords:
+        for nome_praca, plat, plon, tarifa in PRACAS_PEDAGIO_SP:
+            menor_dist = min(distancia_km(plat, plon, rlat, rlon) for rlat, rlon in rota_coords)
+            if menor_dist <= 8.5:
+                pracas_detectadas.append(f"{nome_praca} (R$ {tarifa:.2f})")
+
+    if pracas_detectadas:
+        tarifas = [float(re.search(r"R\$\s*([0-9.]+)", p).group(1)) for p in pracas_detectadas]
+        qtd_pedagios = len(tarifas)
+        valor_pedagio_un = round(sum(tarifas) / qtd_pedagios, 2)
+        pedagio_ida_volta = round(sum(tarifas) * 2.0, 2)
+    elif normalizar_texto(cidade_limpa) != "piracicaba" and km_ida > 15:
+        qtd_pedagios = max(1, int(km_ida // 65))
+        valor_pedagio_un = 13.50
+        pedagio_ida_volta = round(qtd_pedagios * valor_pedagio_un * 2.0, 2)
+    else:
+        qtd_pedagios = 0
+        valor_pedagio_un = 0.0
+        pedagio_ida_volta = 0.0
+
+    return {
+        "km_ida": km_ida,
+        "qtd_pedagios": qtd_pedagios,
+        "valor_pedagio_un": valor_pedagio_un,
+        "pedagio_ida_volta": pedagio_ida_volta,
+        "rota_coords": rota_coords,
+        "pracas": pracas_detectadas,
+        "fonte_rota": fonte_rota,
+    }
+
+
+def _num(valor, padrao: float) -> float:
+    if valor is None or str(valor).strip() == "":
+        return padrao
+    return float(str(valor).replace(",", "."))
+
+
+def calcular_orcamento_oculto(
+    nome_razao: str,
+    cidade: str,
+    bairro: str,
+    prazo_raw: str,
+    modulo: str = "Investigação Social",
+    uf: str = "SP",
+    dias_campo: int = 7,
+) -> dict:
+    cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
+    uf_limpa = (uf or "SP").strip().upper()
+    bairro_limpo = (bairro or "").strip()
+    prazo_txt = formatar_prazo_dias(prazo_raw)
+    dias_prazo = extrair_dias_corridos(prazo_txt)
+
+    rota = estimar_rota_e_pedagios(cidade_limpa, uf_limpa, bairro_limpo)
+    preco_comb, _ = buscar_combustivel_sp()
+    passagem_aerea, _ = buscar_passagem_referencia(cidade_limpa, uf_limpa)
+
+    fora_de_sp = bool(uf_limpa) and uf_limpa != "SP"
+    dist_ida = float(rota.get("km_ida") or 0.0)
+    consumo = 9.1
+    qtd_pedagios = int(rota.get("qtd_pedagios") or 0)
+    valor_pedagio_un = float(rota.get("valor_pedagio_un") or 0.0)
+    pedagio_ida_volta = float(rota.get("pedagio_ida_volta") or 0.0)
+
+    horas_dia = 8.0
+    valor_hora = 190.0 if fora_de_sp else 100.0
+    dias = max(1, min(int(dias_campo or 7), dias_prazo))
+    periculosidade_dia = periculosidade_por_cidade(cidade_limpa)
+    almoco_dia = 45.0
+    hotel_diaria = 160.0
+    precisa_hotel = dist_ida > 100.0
+
+    valor_diaria_tecnica = horas_dia * valor_hora
+    custo_honorarios = valor_diaria_tecnica * dias
+    custo_periculosidade = dias * periculosidade_dia
+
+    if precisa_hotel:
+        dist_total = dist_ida * 2.0
+        custo_pedagio_total = pedagio_ida_volta
+        custo_hotel = dias * hotel_diaria
+    else:
+        dist_total = (dist_ida * 2.0) * dias
+        custo_pedagio_total = pedagio_ida_volta * dias
+        custo_hotel = 0.0
+
+    litros_necessarios = (dist_total / consumo) if dist_total > 0 else 0.0
+    custo_combustivel = litros_necessarios * preco_comb
+    custo_alimentacao = dias * almoco_dia
+
+    total_bruto = (
+        custo_honorarios
+        + custo_periculosidade
+        + custo_combustivel
+        + custo_pedagio_total
+        + custo_alimentacao
+        + custo_hotel
+        + passagem_aerea
+    )
+    total_comercial = arredondar_comercial(total_bruto, "dezena")
+    sinal_50 = round(total_comercial * 0.50, 2)
+    restante_50 = round(total_comercial - sinal_50, 2)
+
+    local_exibicao = f"{cidade_limpa} - {uf_limpa}"
+    if normalizar_texto(cidade_limpa) == "piracicaba" and bairro_limpo:
+        local_exibicao = f"{cidade_limpa} - {uf_limpa} / {bairro_limpo}"
+
+    itens_inclusos = [
+        "Equipe técnica especializada em campo (campana e monitoramento)",
+        "Deslocamento operacional completo",
+        "Recursos de captação de imagem e registros probatórios",
+        "Relatório técnico circunstanciado ao final da operação",
+    ]
+    condicao_pagamento = (
+        f"50% na contratação ({formatar_brl(sinal_50)}) + 50% na entrega do relatório ({formatar_brl(restante_50)})"
+    )
+
+    return {
+        "cliente": (nome_razao or "").strip(),
+        "modulo": modulo if modulo in MODULOS else "Investigação Social",
+        "operacao": "Investigação e Monitoramento de Campo",
+        "cidade": cidade_limpa,
+        "uf": uf_limpa,
+        "bairro": bairro_limpo,
+        "local": local_exibicao,
+        "prazo_dias": prazo_txt,
+        "dias_prazo": dias_prazo,
+        "dias_campo": dias,
+        "valor_numerico": round(total_comercial, 2),
+        "investimento": formatar_brl(total_comercial),
+        "sinal_50": sinal_50,
+        "restante_50": restante_50,
+        "pagamento": condicao_pagamento,
+        "validade": "5 dias corridos",
+        "incluso": itens_inclusos,
+        "calculado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+    }
+
+
+def _carregar_estado_locked() -> dict:
+    os.makedirs(PASTA_DADOS, exist_ok=True)
+    os.makedirs(PASTA_CLIENTES, exist_ok=True)
+    padrao = {"clientes": {}}
+    if os.path.exists(ARQUIVO_ESTADO):
+        try:
+            with open(ARQUIVO_ESTADO, "r", encoding="utf-8") as f:
+                dados = json.load(f)
+                if isinstance(dados, dict) and isinstance(dados.get("clientes"), dict):
+                    return dados
+        except Exception:
+            pass
+    return padrao
+
+
+def _salvar_estado_locked(estado: dict) -> None:
+    os.makedirs(PASTA_DADOS, exist_ok=True)
+    os.makedirs(PASTA_CLIENTES, exist_ok=True)
+    with open(ARQUIVO_ESTADO, "w", encoding="utf-8") as f:
+        json.dump(estado, f, ensure_ascii=False, indent=2)
+
+
+def _garantir_pasta_cliente(cliente: dict) -> str:
+    pasta_nome = cliente.get("pasta_nome") or slug_pasta_cliente(
+        cliente.get("nome_razao") or "cliente", cliente.get("id") or "0000"
+    )
+    cliente["pasta_nome"] = pasta_nome
+    caminho = os.path.join(PASTA_CLIENTES, pasta_nome)
+    os.makedirs(caminho, exist_ok=True)
+    return caminho
+
+
+def _aplicar_expiracao_7_dias_locked(estado: dict, agora: datetime) -> bool:
+    alterado = False
+    ids_remover = []
+    for cid, c in estado.get("clientes", {}).items():
+        exp_iso = c.get("expira_em_iso")
+        if exp_iso:
+            try:
+                exp_dt = datetime.fromisoformat(exp_iso)
+                if agora >= exp_dt:
+                    ids_remover.append(cid)
+            except Exception:
+                pass
+    for cid in ids_remover:
+        c = estado["clientes"].pop(cid, None)
+        if c and c.get("pasta_nome"):
+            pasta_dir = os.path.join(PASTA_CLIENTES, c["pasta_nome"])
+            if os.path.isdir(pasta_dir):
+                shutil.rmtree(pasta_dir, ignore_errors=True)
+        alterado = True
+    return alterado
+
+
+def carregar_e_limpar_estado() -> dict:
+    agora = datetime.now()
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        if _aplicar_expiracao_7_dias_locked(estado, agora):
+            _salvar_estado_locked(estado)
+        return json.loads(json.dumps(estado))
+
+
+def criar_novo_link_cliente() -> dict:
+    agora = datetime.now()
+    cid = secrets.token_hex(6)
+    token = secrets.token_urlsafe(9)
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        _aplicar_expiracao_7_dias_locked(estado, agora)
+        registro = {
+            "id": cid,
+            "token": token,
+            "nome_razao": "",
+            "modulo": "Investigação Social",
+            "criado_em": agora.strftime("%d/%m/%Y %H:%M"),
+            "criado_em_iso": agora.isoformat(),
+            "ultima_atualizacao": agora.strftime("%d/%m/%Y %H:%M"),
+            "proposta": None,
+            "proposta_aceita": False,
+            "proposta_aceita_em": None,
+            "formulario_dados": None,
+            "contrato_gerado": False,
+            "contrato_gerado_em": None,
+            "relatorio_arquivo": None,
+            "relatorio_postado_em": None,
+            "relatorio_postado_iso": None,
+            "expira_em": None,
+            "expira_em_iso": None,
+            "pasta_nome": slug_pasta_cliente("cliente_aguardando", cid),
+        }
+        _garantir_pasta_cliente(registro)
+        estado["clientes"][cid] = registro
+        _salvar_estado_locked(estado)
+        return json.loads(json.dumps(registro))
+
+
+def obter_cliente_por_token(token: str) -> dict | None:
+    estado = carregar_e_limpar_estado()
+    agora_str = datetime.now().strftime("%d/%m/%Y %H:%M")
+    encontrado = None
+    for c in estado.get("clientes", {}).values():
+        if c.get("token") == token:
+            encontrado = c
+            break
+    if not encontrado:
+        return None
+    with ESTADO_LOCK:
+        estado_real = _carregar_estado_locked()
+        if encontrado["id"] in estado_real.get("clientes", {}):
+            estado_real["clientes"][encontrado["id"]]["ultima_atualizacao"] = agora_str
+            _salvar_estado_locked(estado_real)
+            encontrado["ultima_atualizacao"] = agora_str
+    return encontrado
+
+
+def status_relatorio_cliente(cliente: dict, agora: datetime | None = None) -> dict:
+    agora = agora or datetime.now()
+    prop = cliente.get("proposta") or {}
+    dias_prazo = int(prop.get("dias_prazo") or 20)
+    inicio_iso = cliente.get("proposta_aceita_em_iso") or cliente.get("criado_em_iso")
+    try:
+        dt_inicio = datetime.fromisoformat(inicio_iso) if inicio_iso else agora
+    except Exception:
+        dt_inicio = agora
+
+    dt_liberacao = dt_inicio + timedelta(days=dias_prazo)
+    prazo_cumprido = agora >= dt_liberacao
+    dias_restantes_prazo = max(0, (dt_liberacao - agora).days)
+
+    relatorio_disponivel = bool(cliente.get("relatorio_arquivo")) and prazo_cumprido
+    expira_txt = cliente.get("expira_em") or ""
+    dias_restantes_7d = None
+    if cliente.get("expira_em_iso"):
+        try:
+            dt_exp = datetime.fromisoformat(cliente["expira_em_iso"])
+            dias_restantes_7d = max(0, math.ceil((dt_exp - agora).total_seconds() / 86400.0))
+        except Exception:
+            dias_restantes_7d = None
+
+    return {
+        "dias_prazo": dias_prazo,
+        "data_liberacao_prevista": dt_liberacao.strftime("%d/%m/%Y %H:%M"),
+        "prazo_cumprido": prazo_cumprido,
+        "dias_restantes_prazo": dias_restantes_prazo,
+        "tem_arquivo_relatorio": bool(cliente.get("relatorio_arquivo")),
+        "relatorio_disponivel": relatorio_disponivel,
+        "expira_em": expira_txt,
+        "dias_restantes_7d": dias_restantes_7d,
+    }
+
 
 def carregar_logo_pdf(max_largura: float = 52.0, max_altura: float = 34.0) -> tuple[ImageReader, float, float] | None:
     if not os.path.exists(CAMINHO_LOGO):
@@ -91,15 +704,12 @@ def carregar_logo_pdf(max_largura: float = 52.0, max_altura: float = 34.0) -> tu
             else:
                 img_pronta = img.convert("RGB")
                 formato = "JPEG"
-
             larg_px, alt_px = img_pronta.size
             if larg_px <= 0 or alt_px <= 0:
                 return None
-
             escala = min(max_largura / float(larg_px), max_altura / float(alt_px))
             draw_w = larg_px * escala
             draw_h = alt_px * escala
-
             buf = io.BytesIO()
             img_pronta.save(buf, format=formato, optimize=True)
             buf.seek(0)
@@ -122,22 +732,17 @@ def desenhar_banner_cabecalho(
     texto_direita: str | None = None,
 ) -> float:
     y_base = y_topo - altura_banner
-
     c.setFillColor(cor_fundo)
     c.setStrokeColor(cor_borda)
     c.setLineWidth(1.0)
     c.rect(x, y_base, largura_banner, altura_banner, stroke=1, fill=1)
 
     x_conteudo = x + 10.0
-    largura_logo_reservada = 0.0
-
     if logo_info:
         reader_logo, lw, lh = logo_info
         pad_v = max(2.0, (altura_banner - lh) / 2.0)
-        y_logo = y_base + pad_v
-        c.drawImage(reader_logo, x + 8.0, y_logo, width=lw, height=lh, mask="auto")
-        largura_logo_reservada = lw + 10.0
-        x_conteudo = x + 8.0 + largura_logo_reservada
+        c.drawImage(reader_logo, x + 8.0, y_base + pad_v, width=lw, height=lh, mask="auto")
+        x_conteudo = x + 8.0 + lw + 10.0
 
     w_dir_reservada = 0.0
     if texto_direita:
@@ -146,12 +751,10 @@ def desenhar_banner_cabecalho(
         h_box = 16.0
         x_box = x + largura_banner - w_box - 8.0
         y_box = y_base + (altura_banner - h_box) / 2.0
-
         c.setFillColor(colors.HexColor("#1e293b"))
         c.setStrokeColor(colors.HexColor("#38bdf8"))
         c.setLineWidth(0.7)
         c.roundRect(x_box, y_box, w_box, h_box, 3, stroke=1, fill=1)
-
         c.setFillColor(colors.white)
         c.drawString(x_box + 7.0, y_box + 5.0, texto_direita)
         w_dir_reservada = w_box + 14.0
@@ -172,1168 +775,6 @@ def desenhar_banner_cabecalho(
 
     c.setFillColor(colors.black)
     return y_base
-
-
-def carregar_estado_fila() -> dict:
-    padrao = {"links": {}, "envios": []}
-    try:
-        os.makedirs(PASTA_DADOS, exist_ok=True)
-        if os.path.exists(ARQUIVO_FILA):
-            with open(ARQUIVO_FILA, "r", encoding="utf-8") as arq:
-                dados = json.load(arq)
-                if isinstance(dados, dict):
-                    dados.setdefault("links", {})
-                    dados.setdefault("envios", [])
-                    return dados
-    except Exception:
-        pass
-    return padrao
-
-
-def salvar_estado_fila(estado: dict) -> None:
-    try:
-        os.makedirs(PASTA_DADOS, exist_ok=True)
-        with open(ARQUIVO_FILA, "w", encoding="utf-8") as arq:
-            json.dump(estado, arq, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
-
-
-def criar_link_formulario(modulo: str) -> str:
-    estado = carregar_estado_fila()
-    token = secrets.token_urlsafe(8)
-    estado["links"][token] = {
-        "modulo": modulo if modulo in MODULOS else "Trabalhista",
-        "criado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
-        "usado": False,
-    }
-    salvar_estado_fila(estado)
-    return token
-
-
-def contar_pendentes_fila() -> int:
-    estado = carregar_estado_fila()
-    return sum(1 for item in estado.get("envios", []) if item.get("status") != "aplicado")
-
-
-HTML_BASE = """
-<!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>A.I.C // Sistema de Contratos e Relatórios</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: #070d19;
-      color: #e2e8f0;
-    }
-    .layout {
-      display: flex;
-      min-height: 100vh;
-    }
-    .sidebar {
-      width: 250px;
-      background: #0b1324;
-      border-right: 1px solid #1e293b;
-      padding: 18px 14px;
-      flex-shrink: 0;
-    }
-    .brand {
-      text-align: center;
-      border-bottom: 1px solid #1e293b;
-      padding-bottom: 14px;
-      margin-bottom: 16px;
-    }
-    .brand-sigla {
-      font-size: 26px;
-      font-weight: bold;
-      color: #38bdf8;
-      letter-spacing: 2px;
-    }
-    .brand-sub {
-      font-size: 11px;
-      color: #94a3b8;
-      margin-top: 4px;
-    }
-    .menu-label {
-      font-size: 11px;
-      text-transform: uppercase;
-      color: #64748b;
-      margin: 14px 0 8px 4px;
-      font-weight: bold;
-    }
-    .nav-btn {
-      display: block;
-      width: 100%;
-      text-align: left;
-      padding: 10px 12px;
-      margin-bottom: 8px;
-      border-radius: 6px;
-      text-decoration: none;
-      color: #cbd5e1;
-      background: #111c33;
-      border: 1px solid #1e293b;
-      font-size: 14px;
-      font-weight: bold;
-    }
-    .nav-btn.ativo {
-      background: #0284c7;
-      color: #ffffff;
-      border-color: #38bdf8;
-    }
-    .mod-item {
-      padding: 7px 10px;
-      margin-bottom: 5px;
-      border-radius: 5px;
-      font-size: 13px;
-      color: #94a3b8;
-      background: #0e172a;
-      border: 1px solid #17233b;
-    }
-    .mod-item.ativo {
-      color: #e0f2fe;
-      border-color: #0284c7;
-      background: #0c2742;
-    }
-    .main {
-      flex: 1;
-      padding: 20px;
-      max-width: 980px;
-    }
-    .topbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      background: #0e192d;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 12px 16px;
-      margin-bottom: 18px;
-    }
-    .topbar-title {
-      font-size: 15px;
-      font-weight: bold;
-      color: #38bdf8;
-    }
-    .topbar-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    .card {
-      background: #0e192d;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 16px;
-      margin-bottom: 16px;
-    }
-    .card h3 {
-      margin: 0 0 12px 0;
-      font-size: 14px;
-      color: #7dd3fc;
-      text-transform: uppercase;
-      border-bottom: 1px solid #1e293b;
-      padding-bottom: 8px;
-    }
-    .card-header-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      border-bottom: 1px solid #1e293b;
-      padding-bottom: 8px;
-      margin-bottom: 12px;
-    }
-    .card-header-row h3 {
-      margin: 0;
-      border-bottom: none;
-      padding-bottom: 0;
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-    }
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-    }
-    label {
-      display: block;
-      font-size: 12px;
-      color: #cbd5e1;
-      margin-bottom: 4px;
-    }
-    input, textarea, select {
-      width: 100%;
-      padding: 9px 10px;
-      border-radius: 6px;
-      border: 1px solid #293b56;
-      background: #08101e;
-      color: #f8fafc;
-      font-size: 14px;
-    }
-    textarea {
-      min-height: 110px;
-      resize: vertical;
-    }
-    .prancha-box {
-      background: #091222;
-      border: 1px solid #1e3a5f;
-      border-radius: 8px;
-      padding: 12px;
-      margin-bottom: 14px;
-    }
-    .prancha-header {
-      font-size: 12px;
-      font-weight: bold;
-      color: #7dd3fc;
-      text-transform: uppercase;
-      margin-bottom: 10px;
-      padding-bottom: 5px;
-      border-bottom: 1px solid #172842;
-    }
-    .foto-bloco {
-      background: #0b1629;
-      border: 1px solid #1e293b;
-      border-radius: 6px;
-      padding: 10px;
-      margin-bottom: 10px;
-    }
-    .foto-bloco:last-child {
-      margin-bottom: 0;
-    }
-    .foto-titulo {
-      font-size: 13px;
-      font-weight: bold;
-      color: #38bdf8;
-      margin-bottom: 8px;
-    }
-    .status-foto {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-top: 5px;
-    }
-    .btn-add-pagina {
-      width: 100%;
-      padding: 11px;
-      margin-top: 4px;
-      margin-bottom: 14px;
-      border: 1px dashed #38bdf8;
-      border-radius: 8px;
-      background: #0c2742;
-      color: #7dd3fc;
-      font-size: 13px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    .btn-add-pagina:hover {
-      background: #103559;
-      color: #ffffff;
-    }
-    .btn-submit {
-      width: 100%;
-      padding: 14px;
-      border: none;
-      border-radius: 8px;
-      background: #0284c7;
-      color: #ffffff;
-      font-size: 15px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    .btn-submit:hover {
-      background: #0369a1;
-    }
-    .btn-sec {
-      display: inline-block;
-      padding: 8px 12px;
-      border-radius: 6px;
-      background: #1e293b;
-      color: #e2e8f0;
-      text-decoration: none;
-      font-size: 13px;
-      border: 1px solid #334155;
-      cursor: pointer;
-    }
-    .btn-sec:hover {
-      background: #273549;
-    }
-    .btn-fila {
-      display: inline-block;
-      padding: 8px 13px;
-      border-radius: 6px;
-      background: #0c2742;
-      color: #7dd3fc;
-      text-decoration: none;
-      font-size: 13px;
-      font-weight: bold;
-      border: 1px solid #38bdf8;
-    }
-    .btn-fila:hover {
-      background: #103559;
-      color: #ffffff;
-    }
-    .btn-link-gerar {
-      padding: 10px 14px;
-      border-radius: 6px;
-      background: #0c2742;
-      color: #7dd3fc;
-      border: 1px solid #38bdf8;
-      font-size: 13px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    .btn-link-gerar:hover {
-      background: #103559;
-      color: #ffffff;
-    }
-    .link-box {
-      margin-top: 12px;
-      padding: 12px;
-      border-radius: 6px;
-      background: #08101e;
-      border: 1px solid #0284c7;
-    }
-    .link-row {
-      display: flex;
-      gap: 8px;
-      margin-top: 8px;
-      flex-wrap: wrap;
-    }
-    .link-row input {
-      flex: 1;
-      min-width: 240px;
-    }
-    .aviso-ok {
-      padding: 10px 14px;
-      border-radius: 6px;
-      background: #082f49;
-      border: 1px solid #38bdf8;
-      color: #e0f2fe;
-      font-size: 13px;
-      margin-bottom: 14px;
-    }
-    .fila-item {
-      background: #091222;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 14px;
-      margin-bottom: 12px;
-    }
-    .fila-topo {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .fila-titulo {
-      font-size: 15px;
-      font-weight: bold;
-      color: #f8fafc;
-    }
-    .badge {
-      display: inline-block;
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: bold;
-      background: #0c2742;
-      color: #7dd3fc;
-      border: 1px solid #0284c7;
-    }
-    .badge.aplicado {
-      background: #14261c;
-      color: #86efac;
-      border-color: #16a34a;
-    }
-    .fila-meta {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-bottom: 10px;
-    }
-    .fila-acoes {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    .btn-usar {
-      padding: 8px 14px;
-      border: none;
-      border-radius: 6px;
-      background: #0284c7;
-      color: #ffffff;
-      font-size: 13px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    .btn-usar:hover {
-      background: #0369a1;
-    }
-    .btn-excluir {
-      padding: 8px 12px;
-      border-radius: 6px;
-      background: #1e293b;
-      color: #cbd5e1;
-      border: 1px solid #334155;
-      font-size: 12px;
-      cursor: pointer;
-    }
-    @media (max-width: 780px) {
-      .layout { flex-direction: column; }
-      .sidebar { width: 100%; border-right: none; border-bottom: 1px solid #1e293b; }
-      .grid-2, .grid-3 { grid-template-columns: 1fr; }
-    }
-  </style>
-</head>
-<body>
-  <div class="layout">
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-sigla">A.I.C</div>
-        <div class="brand-sub">AGÊNCIA DE INVESTIGAÇÃO CHARLIE</div>
-      </div>
-
-      <div class="menu-label">Telas Principais</div>
-      <a class="nav-btn {{ 'ativo' if aba == 'contratos' else '' }}" href="/contratos?modulo={{ modulo_atual | urlencode }}">CONTRATOS</a>
-      <a class="nav-btn {{ 'ativo' if aba == 'fila' else '' }}" href="/fila?modulo={{ modulo_atual | urlencode }}">ACESSAR FILA ({{ pendentes_fila }})</a>
-      <a class="nav-btn {{ 'ativo' if aba == 'relatorios' else '' }}" href="/relatorios?modulo={{ modulo_atual | urlencode }}">RELATÓRIOS</a>
-
-      <div class="menu-label">Módulos Operacionais</div>
-      {% for m in modulos %}
-        <div class="mod-item {{ 'ativo' if m == modulo_atual else '' }}">{{ m }}</div>
-      {% endfor %}
-    </aside>
-
-    <main class="main">
-      <div class="topbar">
-        <div class="topbar-title">
-          A.I.C // {{ 'CONTRATOS' if aba == 'contratos' else ('FILA DE CLIENTES' if aba == 'fila' else 'RELATÓRIOS') }} // MÓDULO {{ modulo_atual | upper }}
-        </div>
-        <div class="topbar-actions">
-          <a class="btn-fila" href="/fila?modulo={{ modulo_atual | urlencode }}">Acessar fila ({{ pendentes_fila }})</a>
-          {% if aba == 'contratos' %}
-            <a class="btn-sec" href="/relatorios?modulo={{ modulo_atual | urlencode }}">Ir para Relatórios</a>
-          {% elif aba == 'fila' %}
-            <a class="btn-sec" href="/contratos?modulo={{ modulo_atual | urlencode }}">Ir para Contratos</a>
-          {% else %}
-            <a class="btn-sec" href="/contratos?modulo={{ modulo_atual | urlencode }}">Ir para Contratos</a>
-          {% endif %}
-        </div>
-      </div>
-
-      {{ conteudo | safe }}
-    </main>
-  </div>
-</body>
-</html>
-"""
-
-FORM_CONTRATOS = """
-{% if aviso_fila %}
-  <div class="aviso-ok">{{ aviso_fila }}</div>
-{% endif %}
-
-<div class="card">
-  <h3>Link de Cadastro para o Cliente</h3>
-  <p style="margin: 0 0 10px 0; font-size: 13px; color: #cbd5e1;">
-    Gere um link exclusivo para o cliente preencher apenas os dados cadastrais dele. Assim que ele enviar, o registro entra na sua fila.
-  </p>
-  <button type="button" class="btn-link-gerar" onclick="gerarLinkCliente()">Gerar link de formulário</button>
-
-  <div id="area-link-cliente" class="link-box" style="display: none;">
-    <label for="campo-link-cliente">Link gerado para envio ao cliente:</label>
-    <div class="link-row">
-      <input id="campo-link-cliente" type="text" readonly>
-      <button type="button" class="btn-sec" onclick="copiarLinkCliente()">Copiar link</button>
-    </div>
-  </div>
-</div>
-
-<form method="post" action="/gerar-contrato">
-  <div class="card">
-    <h3>Módulo Operacional</h3>
-    <label for="modulo_contrato">Módulo</label>
-    <select id="modulo_contrato" name="modulo">
-      {% for m in modulos %}
-        <option value="{{ m }}" {{ 'selected' if m == dados_form.modulo else '' }}>{{ m }}</option>
-      {% endfor %}
-    </select>
-  </div>
-
-  <div class="card">
-    <h3>1. Qualificação do Contratante (Empresa / PF)</h3>
-    <div class="grid-2">
-      <div>
-        <label for="razao_social">Razão Social da Empresa / Nome Completo</label>
-        <input id="razao_social" type="text" name="razao_social" value="{{ dados_form.razao_social }}" required>
-      </div>
-      <div>
-        <label for="cnpj_cpf">CNPJ / CPF</label>
-        <input id="cnpj_cpf" type="text" name="cnpj_cpf" value="{{ dados_form.cnpj_cpf }}">
-      </div>
-      <div>
-        <label for="inscricao_estadual">Inscrição Estadual (se aplicável)</label>
-        <input id="inscricao_estadual" type="text" name="inscricao_estadual" value="{{ dados_form.inscricao_estadual }}">
-      </div>
-      <div>
-        <label for="logradouro">Sede / Logradouro e Número (Rua/Av., nº)</label>
-        <input id="logradouro" type="text" name="logradouro" value="{{ dados_form.logradouro }}">
-      </div>
-      <div>
-        <label for="bairro">Bairro</label>
-        <input id="bairro" type="text" name="bairro" value="{{ dados_form.bairro }}">
-      </div>
-      <div>
-        <label for="cidade_uf">Cidade / UF</label>
-        <input id="cidade_uf" type="text" name="cidade_uf" value="{{ dados_form.cidade_uf or 'Piracicaba/SP' }}">
-      </div>
-      <div>
-        <label for="cep">CEP</label>
-        <input id="cep" type="text" name="cep" value="{{ dados_form.cep }}">
-      </div>
-      <div>
-        <label for="telefone">Telefone / WhatsApp</label>
-        <input id="telefone" type="text" name="telefone" value="{{ dados_form.telefone }}">
-      </div>
-      <div>
-        <label for="email">E-mail</label>
-        <input id="email" type="email" name="email" value="{{ dados_form.email }}">
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3>Representante Legal da Empresa</h3>
-    <div class="grid-2">
-      <div>
-        <label for="rep_nome">Nome Completo do Representante Legal</label>
-        <input id="rep_nome" type="text" name="rep_nome" value="{{ dados_form.rep_nome }}">
-      </div>
-      <div>
-        <label for="rep_cargo">Cargo / Função (ex.: Diretor / Sócio-Administrador)</label>
-        <input id="rep_cargo" type="text" name="rep_cargo" value="{{ dados_form.rep_cargo }}">
-      </div>
-      <div>
-        <label for="rep_nacionalidade">Nacionalidade</label>
-        <input id="rep_nacionalidade" type="text" name="rep_nacionalidade" value="{{ dados_form.rep_nacionalidade or 'brasileiro(a)' }}">
-      </div>
-      <div>
-        <label for="rep_estado_civil">Estado Civil</label>
-        <input id="rep_estado_civil" type="text" name="rep_estado_civil" value="{{ dados_form.rep_estado_civil }}">
-      </div>
-      <div>
-        <label for="rep_profissao">Profissão</label>
-        <input id="rep_profissao" type="text" name="rep_profissao" value="{{ dados_form.rep_profissao }}">
-      </div>
-      <div>
-        <label for="rep_cpf">CPF do Representante</label>
-        <input id="rep_cpf" type="text" name="rep_cpf" value="{{ dados_form.rep_cpf }}">
-      </div>
-      <div>
-        <label for="rep_rg">RG do Representante</label>
-        <input id="rep_rg" type="text" name="rep_rg" value="{{ dados_form.rep_rg }}">
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3>2. Objeto, Diárias e Prazo (Ajustáveis Conforme Necessidade), Honorários e Foro</h3>
-    <div class="grid-2">
-      <div>
-        <label for="alvo_bem">Nome / Identificação do(s) Investigado(s) ou Bem</label>
-        <input id="alvo_bem" type="text" name="alvo_bem" value="{{ dados_form.alvo_bem }}" required>
-      </div>
-      <div>
-        <label for="valor_total">Valor Total Líquido R$ (ex.: 6800.00)</label>
-        <input id="valor_total" type="text" name="valor_total" value="{{ dados_form.valor_total }}">
-      </div>
-    </div>
-    <div class="grid-3" style="margin-top: 12px;">
-      <div>
-        <label for="diarias_ativas">Diárias (editável conforme o caso)</label>
-        <input id="diarias_ativas" type="text" name="diarias_ativas" value="{{ dados_form.diarias_ativas or '7 diárias alternadas' }}">
-      </div>
-      <div>
-        <label for="prazo_dias">Prazo / Janela (editável conforme o caso)</label>
-        <input id="prazo_dias" type="text" name="prazo_dias" value="{{ dados_form.prazo_dias or '20 dias corridos' }}">
-      </div>
-      <div>
-        <label for="carga_diaria">Turno / Limite por Diária (editável)</label>
-        <input id="carga_diaria" type="text" name="carga_diaria" value="{{ dados_form.carga_diaria or 'até 8 horas por turno' }}">
-      </div>
-    </div>
-    <div class="grid-2" style="margin-top: 12px;">
-      <div>
-        <label for="foro">Foro / Comarca</label>
-        <input id="foro" type="text" name="foro" value="{{ dados_form.foro or 'Piracicaba/SP' }}">
-      </div>
-      <div>
-        <label for="observacoes_contrato">Disposições / Ajustes de Prazo e Diárias do Caso</label>
-        <input id="observacoes_contrato" type="text" name="observacoes_contrato" value="{{ dados_form.observacoes_contrato }}" placeholder="Ex.: prazo estendido conforme demanda, reembolso de km extra...">
-      </div>
-    </div>
-  </div>
-
-  <button class="btn-submit" type="submit">SALVAR E GERAR CONTRATO EM PDF</button>
-</form>
-
-<script>
-  async function gerarLinkCliente() {
-    const sel = document.getElementById("modulo_contrato");
-    const modulo = sel ? sel.value : "Trabalhista";
-    const resp = await fetch("/api/gerar-link-formulario", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ modulo })
-    });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    const area = document.getElementById("area-link-cliente");
-    const input = document.getElementById("campo-link-cliente");
-    input.value = data.url;
-    area.style.display = "block";
-  }
-
-  function copiarLinkCliente() {
-    const input = document.getElementById("campo-link-cliente");
-    if (!input || !input.value) return;
-    navigator.clipboard.writeText(input.value).catch(() => {
-      input.select();
-      document.execCommand("copy");
-    });
-  }
-</script>
-"""
-
-TELA_FILA = """
-{% if aviso_fila %}
-  <div class="aviso-ok">{{ aviso_fila }}</div>
-{% endif %}
-
-<div class="card">
-  <div class="card-header-row">
-    <h3>Fila de Formulários Enviados pelos Clientes</h3>
-    {% if envios %}
-      <form method="post" action="/fila/limpar-aplicados" style="margin: 0;">
-        <button type="submit" class="btn-excluir">Limpar aplicados</button>
-      </form>
-    {% endif %}
-  </div>
-  {% if envios %}
-    {% for item in envios %}
-      <div class="fila-item">
-        <div class="fila-topo">
-          <div class="fila-titulo">{{ item.dados.razao_social or 'Cliente sem nome' }}</div>
-          <span class="badge {{ 'aplicado' if item.status == 'aplicado' else '' }}">
-            {{ 'APLICADO NO CONTRATO' if item.status == 'aplicado' else 'AGUARDANDO CONTRATO' }}
-          </span>
-        </div>
-        <div class="fila-meta">
-          Enviado em: {{ item.enviado_em }} | Módulo: {{ item.dados.modulo }} | CPF/CNPJ: {{ item.dados.cnpj_cpf or '-' }} | Alvo/Bem: {{ item.dados.alvo_bem or '-' }}
-        </div>
-        <div class="fila-acoes">
-          <form method="post" action="/fila/{{ item.id }}/usar" style="margin: 0;">
-            <button type="submit" class="btn-usar">Usar no contrato</button>
-          </form>
-          <form method="post" action="/fila/{{ item.id }}/excluir" style="margin: 0;">
-            <button type="submit" class="btn-excluir">Remover</button>
-          </form>
-        </div>
-      </div>
-    {% endfor %}
-  {% else %}
-    <p style="margin: 0; font-size: 13px; color: #94a3b8;">
-      Nenhum formulário enviado pelo cliente até o momento. Gere um link na tela de Contratos para compartilhar.
-    </p>
-  {% endif %}
-</div>
-"""
-
-FORM_CLIENTE_PUBLICO = """
-<!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>A.I.C // Formulário de Cadastro do Contratante</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: #070d19;
-      color: #e2e8f0;
-      padding: 20px;
-    }
-    .box {
-      max-width: 780px;
-      margin: 0 auto;
-    }
-    .header {
-      background: #0e192d;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 18px;
-      margin-bottom: 16px;
-      text-align: center;
-    }
-    .sigla {
-      font-size: 24px;
-      font-weight: bold;
-      color: #38bdf8;
-      letter-spacing: 2px;
-    }
-    .sub {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-top: 4px;
-    }
-    .card {
-      background: #0e192d;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 16px;
-      margin-bottom: 16px;
-    }
-    .card h3 {
-      margin: 0 0 12px 0;
-      font-size: 14px;
-      color: #7dd3fc;
-      text-transform: uppercase;
-      border-bottom: 1px solid #1e293b;
-      padding-bottom: 8px;
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-    }
-    label {
-      display: block;
-      font-size: 12px;
-      color: #cbd5e1;
-      margin-bottom: 4px;
-    }
-    input {
-      width: 100%;
-      padding: 9px 10px;
-      border-radius: 6px;
-      border: 1px solid #293b56;
-      background: #08101e;
-      color: #f8fafc;
-      font-size: 14px;
-    }
-    .btn-enviar {
-      width: 100%;
-      padding: 14px;
-      border: none;
-      border-radius: 8px;
-      background: #0284c7;
-      color: #ffffff;
-      font-size: 15px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    .btn-enviar:hover {
-      background: #0369a1;
-    }
-    @media (max-width: 680px) {
-      .grid-2 { grid-template-columns: 1fr; }
-    }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <div class="header">
-      <div class="sigla">A.I.C</div>
-      <div class="sub">AGÊNCIA DE INVESTIGAÇÃO CHARLIE // FORMULÁRIO CADASTRAL DO CONTRATANTE</div>
-    </div>
-
-    <form method="post" action="/f/{{ token }}">
-      <div class="card">
-        <h3>1. Dados da Contratante (Empresa ou Pessoa Física)</h3>
-        <div class="grid-2">
-          <div>
-            <label for="razao_social">Razão Social da Empresa / Nome Completo</label>
-            <input id="razao_social" type="text" name="razao_social" required>
-          </div>
-          <div>
-            <label for="cnpj_cpf">CNPJ / CPF</label>
-            <input id="cnpj_cpf" type="text" name="cnpj_cpf" required>
-          </div>
-          <div>
-            <label for="inscricao_estadual">Inscrição Estadual (se aplicável)</label>
-            <input id="inscricao_estadual" type="text" name="inscricao_estadual">
-          </div>
-          <div>
-            <label for="logradouro">Sede / Logradouro e Número (Rua/Av., nº)</label>
-            <input id="logradouro" type="text" name="logradouro" required>
-          </div>
-          <div>
-            <label for="bairro">Bairro</label>
-            <input id="bairro" type="text" name="bairro" required>
-          </div>
-          <div>
-            <label for="cidade_uf">Cidade / UF</label>
-            <input id="cidade_uf" type="text" name="cidade_uf" required>
-          </div>
-          <div>
-            <label for="cep">CEP</label>
-            <input id="cep" type="text" name="cep">
-          </div>
-          <div>
-            <label for="telefone">Telefone / WhatsApp</label>
-            <input id="telefone" type="text" name="telefone" required>
-          </div>
-          <div>
-            <label for="email">E-mail</label>
-            <input id="email" type="email" name="email" required>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>2. Representante Legal (se Pessoa Jurídica)</h3>
-        <div class="grid-2">
-          <div>
-            <label for="rep_nome">Nome Completo do Representante Legal</label>
-            <input id="rep_nome" type="text" name="rep_nome">
-          </div>
-          <div>
-            <label for="rep_cargo">Cargo / Função (ex.: Diretor / Sócio-Administrador)</label>
-            <input id="rep_cargo" type="text" name="rep_cargo">
-          </div>
-          <div>
-            <label for="rep_nacionalidade">Nacionalidade</label>
-            <input id="rep_nacionalidade" type="text" name="rep_nacionalidade" value="brasileiro(a)">
-          </div>
-          <div>
-            <label for="rep_estado_civil">Estado Civil</label>
-            <input id="rep_estado_civil" type="text" name="rep_estado_civil">
-          </div>
-          <div>
-            <label for="rep_profissao">Profissão</label>
-            <input id="rep_profissao" type="text" name="rep_profissao">
-          </div>
-          <div>
-            <label for="rep_cpf">CPF do Representante</label>
-            <input id="rep_cpf" type="text" name="rep_cpf">
-          </div>
-          <div>
-            <label for="rep_rg">RG do Representante</label>
-            <input id="rep_rg" type="text" name="rep_rg">
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>3. Identificação Inicial do Caso</h3>
-        <label for="alvo_bem">Nome / Identificação do(s) Investigado(s) ou Bem</label>
-        <input id="alvo_bem" type="text" name="alvo_bem" required>
-      </div>
-
-      <button class="btn-enviar" type="submit">ENVIAR DADOS</button>
-    </form>
-  </div>
-</body>
-</html>
-"""
-
-CONFIRMADO_CLIENTE_PUBLICO = """
-<!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>A.I.C // Dados Recebidos</title>
-  <style>
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: #070d19;
-      color: #e2e8f0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      padding: 20px;
-    }
-    .box {
-      max-width: 520px;
-      background: #0e192d;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 24px;
-      text-align: center;
-    }
-    .sigla {
-      font-size: 24px;
-      font-weight: bold;
-      color: #38bdf8;
-      letter-spacing: 2px;
-      margin-bottom: 10px;
-    }
-    p {
-      font-size: 14px;
-      color: #cbd5e1;
-      line-height: 1.5;
-    }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <div class="sigla">A.I.C</div>
-    <h3>Dados cadastrais enviados com sucesso</h3>
-    <p>Suas informações foram registradas com sigilo. Em breve a equipe dará andamento à elaboração do contrato.</p>
-  </div>
-</body>
-</html>
-"""
-
-FORM_RELATORIOS = """
-<form id="form-relatorio" method="post" action="/gerar-relatorio" enctype="multipart/form-data">
-  <div class="card">
-    <h3>Módulo Operacional</h3>
-    <label for="modulo_relatorio">Módulo</label>
-    <select id="modulo_relatorio" name="modulo">
-      {% for m in modulos %}
-        <option value="{{ m }}" {{ 'selected' if m == modulo_atual else '' }}>{{ m }}</option>
-      {% endfor %}
-    </select>
-  </div>
-
-  <div class="card">
-    <h3>1. Ficha Técnica e Qualificação da Demanda</h3>
-    <div class="grid-2">
-      <div>
-        <label for="contratante">Contratante / Razão Social</label>
-        <input id="contratante" type="text" name="contratante" required>
-      </div>
-      <div>
-        <label for="doc_contratante">CNPJ / CPF</label>
-        <input id="doc_contratante" type="text" name="doc_contratante">
-      </div>
-      <div>
-        <label for="rep_legal">Representante Legal (se Pessoa Jurídica)</label>
-        <input id="rep_legal" type="text" name="rep_legal">
-      </div>
-      <div>
-        <label for="alvo_objeto">Alvo / Investigado(a) / Objeto</label>
-        <input id="alvo_objeto" type="text" name="alvo_objeto" required>
-      </div>
-      <div>
-        <label for="periodo_diligencias">Período Apurado (ex.: 25/11 a 30/11)</label>
-        <input id="periodo_diligencias" type="text" name="periodo_diligencias">
-      </div>
-      <div>
-        <label for="protocolo_custom">Protocolo Interno (opcional — gerado automático se vazio)</label>
-        <input id="protocolo_custom" type="text" name="protocolo_custom" placeholder="Ex.: AIC-20261204-TRAB">
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3>3. Relato Circunstanciado e Factual dos Fatos Apurados</h3>
-    <label for="relato">Relato Factual</label>
-    <textarea id="relato" name="relato" rows="9" required>{{ texto_padrao }}</textarea>
-  </div>
-
-  <div class="card">
-    <h3>5. Pranchas de Evidências Fotográficas (2 Fotos Uma Embaixo da Outra por Folha)</h3>
-    <div id="pranchas-container"></div>
-    <button type="button" class="btn-add-pagina" onclick="adicionarPaginaFotos()">
-      [ + INSERIR NOVA FOLHA DE PRANCHA (2 FOTOS) ]
-    </button>
-  </div>
-
-  <button id="btn-gerar-relatorio" class="btn-submit" type="submit">SALVAR E GERAR RELATÓRIO TÉCNICO EM PDF</button>
-</form>
-
-<script>
-  let numeroPrancha = 0;
-  let contadorFotos = 0;
-
-  function atualizarEstadoFoto(indiceFoto) {
-    const input = document.getElementById(`foto_${indiceFoto}`);
-    const status = document.getElementById(`status_foto_${indiceFoto}`);
-    if (!input || !status) return;
-    if (input.files && input.files.length > 0) {
-      const arq = input.files[0];
-      const kb = Math.round(arq.size / 1024);
-      status.textContent = `Selecionado: ${arq.name} (${kb} KB)`;
-      status.style.color = "#38bdf8";
-    } else {
-      status.textContent = "Nenhuma imagem selecionada.";
-      status.style.color = "#94a3b8";
-    }
-  }
-
-  function criarBlocoFoto(indiceFoto, folhaNum, posNum) {
-    const divFoto = document.createElement("div");
-    divFoto.className = "foto-bloco";
-    divFoto.innerHTML = `
-      <div class="foto-titulo">Registro Fotográfico ${folhaNum}.${posNum} (Foto ${indiceFoto})</div>
-      <div class="grid-2">
-        <div>
-          <label for="foto_${indiceFoto}">Selecionar Imagem (JPG/PNG)</label>
-          <input id="foto_${indiceFoto}" type="file" name="foto_${indiceFoto}" accept="image/jpeg,image/png,image/webp,image/*" onchange="atualizarEstadoFoto(${indiceFoto})">
-          <div id="status_foto_${indiceFoto}" class="status-foto">Nenhuma imagem selecionada.</div>
-        </div>
-        <div>
-          <label for="data_hora_${indiceFoto}">Data / Hora / Endereço (legenda abaixo da foto)</label>
-          <textarea id="data_hora_${indiceFoto}" name="data_hora_${indiceFoto}" rows="3" style="min-height: 68px;" placeholder="Ex.: 25 de nov. de 2026 15:07:49&#10;4699 Avenida das Ondas&#10;Jardim São Francisco - Piracicaba/SP"></textarea>
-        </div>
-      </div>
-    `;
-    return divFoto;
-  }
-
-  function adicionarPaginaFotos() {
-    numeroPrancha += 1;
-    const f1 = contadorFotos + 1;
-    const f2 = contadorFotos + 2;
-    contadorFotos += 2;
-
-    const container = document.getElementById("pranchas-container");
-    const prancha = document.createElement("div");
-    prancha.className = "prancha-box";
-
-    const cab = document.createElement("div");
-    cab.className = "prancha-header";
-    cab.textContent = `Prancha de Evidências Fotográficas — Folha ${numeroPrancha} (${numeroPrancha}.1 e ${numeroPrancha}.2)`;
-    prancha.appendChild(cab);
-
-    prancha.appendChild(criarBlocoFoto(f1, numeroPrancha, 1));
-    prancha.appendChild(criarBlocoFoto(f2, numeroPrancha, 2));
-
-    container.appendChild(prancha);
-  }
-
-  document.getElementById("form-relatorio").addEventListener("submit", function (ev) {
-    const inputs = document.querySelectorAll('input[type="file"]');
-    let totalSelecionados = 0;
-    let totalVazios = 0;
-    inputs.forEach((inp) => {
-      if (inp.files && inp.files.length > 0) {
-        totalSelecionados += 1;
-        if (inp.files[0].size === 0) totalVazios += 1;
-      }
-    });
-    if (totalSelecionados > 0 && totalVazios === totalSelecionados) {
-      ev.preventDefault();
-      alert("Os ficheiros selecionados vieram com tamanho 0 KB. Escolha uma imagem salva localmente no aparelho.");
-    }
-  });
-
-  adicionarPaginaFotos();
-</script>
-"""
-
-MESES_PT = {
-    1: "janeiro",
-    2: "fevereiro",
-    3: "março",
-    4: "abril",
-    5: "maio",
-    6: "junho",
-    7: "julho",
-    8: "agosto",
-    9: "setembro",
-    10: "outubro",
-    11: "novembro",
-    12: "dezembro",
-}
-
-COR_PRIMARIA = colors.HexColor("#0f172a")
-COR_DESTAQUE = colors.HexColor("#0369a1")
-COR_FUNDO_CAB = colors.HexColor("#f1f5f9")
-COR_BORDA = colors.HexColor("#cbd5e1")
-COR_TEXTO_SUAVE = colors.HexColor("#475569")
-
-
-def dados_contrato_padrao(modulo: str = "Trabalhista") -> dict:
-    return {
-        "modulo": modulo if modulo in MODULOS else "Trabalhista",
-        "razao_social": "",
-        "cnpj_cpf": "",
-        "inscricao_estadual": "",
-        "logradouro": "",
-        "bairro": "",
-        "cidade_uf": "Piracicaba/SP",
-        "cep": "",
-        "telefone": "",
-        "email": "",
-        "rep_nome": "",
-        "rep_cargo": "",
-        "rep_nacionalidade": "brasileiro(a)",
-        "rep_estado_civil": "",
-        "rep_profissao": "",
-        "rep_cpf": "",
-        "rep_rg": "",
-        "alvo_bem": "",
-        "valor_total": "",
-        "diarias_ativas": "7 diárias alternadas",
-        "prazo_dias": "20 dias corridos",
-        "carga_diaria": "até 8 horas por turno",
-        "foro": "Piracicaba/SP",
-        "observacoes_contrato": "",
-    }
-
-
-def render_pagina_principal(aba: str, modulo: str, conteudo: str):
-    modulo_validado = modulo if modulo in MODULOS else "Trabalhista"
-    return render_template_string(
-        HTML_BASE,
-        aba=aba,
-        modulo_atual=modulo_validado,
-        modulos=MODULOS,
-        pendentes_fila=contar_pendentes_fila(),
-        conteudo=conteudo,
-    )
-
-
-def data_extenso_br(dt: datetime) -> str:
-    return f"{dt.day:02d} de {MESES_PT[dt.month]} de {dt.year}"
-
-
-def parse_valor_moeda(valor_str: str) -> float | None:
-    if not valor_str:
-        return None
-    limpo = re.sub(r"[^\d,\.]", "", valor_str.strip())
-    if not limpo:
-        return None
-    if "," in limpo and "." in limpo:
-        limpo = limpo.replace(".", "").replace(",", ".")
-    elif "," in limpo:
-        limpo = limpo.replace(",", ".")
-    try:
-        return float(limpo)
-    except ValueError:
-        return None
-
-
-def formatar_brl(quantia: float) -> str:
-    s = f"{quantia:,.2f}"
-    return s.replace(",", "X").replace(".", ",").replace("X", ".")
-
-
-def limpar_nome_arquivo(prefixo: str, identificador: str) -> str:
-    limpo = re.sub(r"[^A-Za-z0-9_-]+", "_", (identificador or "").strip())[:35].strip("_")
-    base = limpo if limpo else prefixo
-    return f"{prefixo}_{base}.pdf"
 
 
 def quebrar_linhas(c: canvas.Canvas, texto: str, largura_max: float, fonte: str, tamanho: float) -> list[str]:
@@ -1404,93 +845,24 @@ def desenhar_paragrafos_recuados(
     return y
 
 
-def preparar_imagem_bytes(dados: bytes) -> tuple[ImageReader, int, int] | None:
-    if not dados or len(dados) < 16:
-        return None
-    try:
-        img = PILImage.open(io.BytesIO(dados))
-        img.load()
-        img = ImageOps.exif_transpose(img)
-        if img.mode != "RGB":
-            img = img.convert("RGB")
-        img.thumbnail((1400, 1400))
-        out = io.BytesIO()
-        img.save(out, format="JPEG", quality=85)
-        out.seek(0)
-        larg, alt = img.size
-        if larg <= 0 or alt <= 0:
-            return None
-        return ImageReader(out), larg, alt
-    except Exception:
-        return None
-
-
-def extrair_fotos_do_request(files, form) -> tuple[list[tuple[str, str, ImageReader, int, int]], list[str]]:
-    itens_brutos: list[tuple[int, str, str, bytes]] = []
-    falhas: list[str] = []
-    ordem_extra = 10000
-
-    for chave in files.keys():
-        m = re.fullmatch(r"foto_(\d+)", chave)
-        idx = int(m.group(1)) if m else ordem_extra
-        if not m:
-            ordem_extra += 1
-
-        for arq in files.getlist(chave):
-            if arq is None:
-                continue
-            nome_orig = arq.filename or chave
-            try:
-                arq.stream.seek(0)
-                dados = arq.read()
-            except Exception:
-                dados = b""
-            if dados and len(dados) >= 16:
-                leg = form.get(f"data_hora_{idx}", "").strip() if m else ""
-                itens_brutos.append((idx, nome_orig, leg, dados))
-            elif arq.filename:
-                falhas.append(f"{nome_orig} (sem conteúdo recebido)")
-
-    itens_brutos.sort(key=lambda item: item[0])
-
-    resultado = []
-    folha_atual = 1
-    pos_na_folha = 1
-    for _, nome_orig, legenda, dados in itens_brutos:
-        img_info = preparar_imagem_bytes(dados)
-        if img_info is not None:
-            reader, w_px, h_px = img_info
-            titulo_reg = f"REGISTRO FOTOGRÁFICO {folha_atual}.{pos_na_folha}"
-            resultado.append((titulo_reg, legenda, reader, w_px, h_px))
-            if pos_na_folha == 1:
-                pos_na_folha = 2
-            else:
-                pos_na_folha = 1
-                folha_atual += 1
-        else:
-            falhas.append(f"{nome_orig} (formato não suportado pelo servidor)")
-
-    return resultado, falhas
-
-
 def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, str]]]:
-    contratante = dados["razao_social"] or "CONTRATANTE"
-    cnpj_cpf = dados["cnpj_cpf"] or "não informado"
-    ie_parte = f", Inscrição Estadual nº {dados['inscricao_estadual']}" if dados["inscricao_estadual"] else ""
-    endereco_parte = dados["logradouro"] or "não informado"
-    bairro_parte = dados["bairro"] or "não informado"
-    cidade_uf_parte = dados["cidade_uf"] or "Piracicaba/SP"
-    cep_parte = dados["cep"] or "não informado"
-    tel_parte = dados["telefone"] or "não informado"
-    email_parte = dados["email"] or "não informado"
+    contratante = dados.get("razao_social") or "CONTRATANTE"
+    cnpj_cpf = dados.get("cnpj_cpf") or "não informado"
+    ie_parte = f", Inscrição Estadual nº {dados['inscricao_estadual']}" if dados.get("inscricao_estadual") else ""
+    endereco_parte = dados.get("logradouro") or "não informado"
+    bairro_parte = dados.get("bairro") or "não informado"
+    cidade_uf_parte = dados.get("cidade_uf") or "Piracicaba/SP"
+    cep_parte = dados.get("cep") or "não informado"
+    tel_parte = dados.get("telefone") or "não informado"
+    email_parte = dados.get("email") or "não informado"
 
-    if dados["rep_nome"]:
+    if dados.get("rep_nome"):
         rep_texto = (
             f", neste ato representada na forma de seu ato constitutivo por seu(sua) representante legal "
-            f"{dados['rep_nome']}, nacionalidade {dados['rep_nacionalidade'] or 'brasileiro(a)'}, "
-            f"estado civil {dados['rep_estado_civil'] or 'não informado'}, profissão {dados['rep_profissao'] or 'não informada'}, "
-            f"cargo/função {dados['rep_cargo'] or 'Representante Legal'}, portador(a) do RG nº {dados['rep_rg'] or 'não informado'} "
-            f"e inscrito(a) no CPF sob o nº {dados['rep_cpf'] or 'não informado'}."
+            f"{dados['rep_nome']}, nacionalidade {dados.get('rep_nacionalidade') or 'brasileiro(a)'}, "
+            f"estado civil {dados.get('rep_estado_civil') or 'não informado'}, profissão {dados.get('rep_profissao') or 'não informada'}, "
+            f"cargo/função {dados.get('rep_cargo') or 'Representante Legal'}, portador(a) do RG nº {dados.get('rep_rg') or 'não informado'} "
+            f"e inscrito(a) no CPF sob o nº {dados.get('rep_cpf') or 'não informado'}."
         )
     else:
         rep_texto = "."
@@ -1510,21 +882,21 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
         "Serviços de Investigação Particular, regido pelas cláusulas e condições seguintes:"
     )
 
-    modulo_upper = (dados["modulo"] or "Trabalhista").upper()
+    modulo_upper = (dados.get("modulo") or "Trabalhista").upper()
     desc_modulo = DESCRICAO_MODULO_CONTRATO.get(
-        dados["modulo"],
+        dados.get("modulo"),
         "diligências técnicas de investigação privada e coleta lícita de dados e informações",
     )
-    alvo = dados["alvo_bem"] or "não informado"
+    alvo = dados.get("alvo_bem") or "não informado"
     diarias_ativas = dados.get("diarias_ativas") or "7 diárias alternadas"
     prazo = dados.get("prazo_dias") or "20 dias corridos"
     carga_diaria = dados.get("carga_diaria") or "até 8 horas por turno"
     foro = dados.get("foro") or "Piracicaba/SP"
 
-    valor_num = parse_valor_moeda(dados["valor_total"])
+    valor_num = parse_valor_moeda(str(dados.get("valor_total") or ""))
     if valor_num is not None:
-        total_fmt = formatar_brl(valor_num)
-        metade_fmt = formatar_brl(valor_num / 2.0)
+        total_fmt = formatar_numero_br(valor_num)
+        metade_fmt = formatar_numero_br(valor_num / 2.0)
         bloco_valores = (
             f"Pelos serviços descritos na Cláusula 1ª, o CONTRATANTE pagará ao CONTRATADO o valor "
             f"total líquido de R$ {total_fmt}, a ser quitado da seguinte forma:\n"
@@ -1535,7 +907,7 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             f"seguintes e à entrega definitiva do Relatório Circunstanciado e das mídias coletadas."
         )
     else:
-        total_raw = dados["valor_total"] or "a combinar"
+        total_raw = dados.get("valor_total") or "a combinar"
         bloco_valores = (
             f"Pelos serviços descritos na Cláusula 1ª, o CONTRATANTE pagará ao CONTRATADO o valor "
             f"total líquido de R$ {total_raw}, a ser quitado da seguinte forma:\n"
@@ -1641,190 +1013,13 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
         ),
     ]
 
-    if dados["observacoes"]:
+    if dados.get("observacoes"):
         clausulas.append(("DISPOSIÇÕES COMPLEMENTARES", dados["observacoes"]))
 
     return f"{qual_contratante}\n\n{qual_contratado}", clausulas
 
 
-@app.route("/", methods=["GET"])
-def raiz():
-    modulo = request.args.get("modulo", "Trabalhista")
-    miolo = render_template_string(
-        FORM_CONTRATOS,
-        modulos=MODULOS,
-        dados_form=dados_contrato_padrao(modulo),
-        aviso_fila="",
-    )
-    return render_pagina_principal("contratos", modulo, miolo)
-
-
-@app.route("/contratos", methods=["GET"])
-def tela_contratos():
-    modulo = request.args.get("modulo", "Trabalhista")
-    miolo = render_template_string(
-        FORM_CONTRATOS,
-        modulos=MODULOS,
-        dados_form=dados_contrato_padrao(modulo),
-        aviso_fila="",
-    )
-    return render_pagina_principal("contratos", modulo, miolo)
-
-
-@app.route("/api/gerar-link-formulario", methods=["POST"])
-def api_gerar_link_formulario():
-    corpo = request.get_json(silent=True) or {}
-    modulo = corpo.get("modulo", "Trabalhista")
-    token = criar_link_formulario(modulo)
-    url_completa = url_for("formulario_cliente", token=token, _external=True)
-    return {"token": token, "url": url_completa}
-
-
-@app.route("/f/<token>", methods=["GET", "POST"])
-def formulario_cliente(token: str):
-    estado = carregar_estado_fila()
-    link_info = estado.get("links", {}).get(token)
-    if not link_info:
-        return "<h3>Link de formulário inválido ou expirado.</h3>", 404
-
-    if request.method == "POST":
-        f = request.form
-        registro = {
-            "id": secrets.token_hex(6),
-            "token": token,
-            "enviado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
-            "status": "pendente",
-            "dados": {
-                "modulo": link_info.get("modulo", "Trabalhista"),
-                "razao_social": f.get("razao_social", "").strip(),
-                "cnpj_cpf": f.get("cnpj_cpf", "").strip(),
-                "inscricao_estadual": f.get("inscricao_estadual", "").strip(),
-                "logradouro": f.get("logradouro", "").strip(),
-                "bairro": f.get("bairro", "").strip(),
-                "cidade_uf": f.get("cidade_uf", "").strip(),
-                "cep": f.get("cep", "").strip(),
-                "telefone": f.get("telefone", "").strip(),
-                "email": f.get("email", "").strip(),
-                "rep_nome": f.get("rep_nome", "").strip(),
-                "rep_cargo": f.get("rep_cargo", "").strip(),
-                "rep_nacionalidade": f.get("rep_nacionalidade", "brasileiro(a)").strip(),
-                "rep_estado_civil": f.get("rep_estado_civil", "").strip(),
-                "rep_profissao": f.get("rep_profissao", "").strip(),
-                "rep_cpf": f.get("rep_cpf", "").strip(),
-                "rep_rg": f.get("rep_rg", "").strip(),
-                "alvo_bem": f.get("alvo_bem", "").strip(),
-            },
-        }
-        estado["envios"].insert(0, registro)
-        estado["links"][token]["usado"] = True
-        salvar_estado_fila(estado)
-        return render_template_string(CONFIRMADO_CLIENTE_PUBLICO)
-
-    return render_template_string(FORM_CLIENTE_PUBLICO, token=token)
-
-
-@app.route("/fila", methods=["GET"])
-def tela_fila():
-    modulo = request.args.get("modulo", "Trabalhista")
-    limpos = request.args.get("limpos", "")
-    aviso = ""
-    if limpos:
-        aviso = f"{limpos} registro(s) aplicado(s) removido(s) da fila."
-    estado = carregar_estado_fila()
-    miolo = render_template_string(TELA_FILA, envios=estado.get("envios", []), aviso_fila=aviso)
-    return render_pagina_principal("fila", modulo, miolo)
-
-
-@app.route("/fila/<item_id>/usar", methods=["POST"])
-def usar_item_fila(item_id: str):
-    estado = carregar_estado_fila()
-    selecionado = None
-    for item in estado.get("envios", []):
-        if item.get("id") == item_id:
-            item["status"] = "aplicado"
-            selecionado = item
-            break
-    salvar_estado_fila(estado)
-
-    if not selecionado:
-        return redirect(url_for("tela_fila"))
-
-    d = selecionado.get("dados", {})
-    form_preenchido = dados_contrato_padrao(d.get("modulo", "Trabalhista"))
-    for chave in form_preenchido:
-        if chave in d and d[chave] is not None:
-            form_preenchido[chave] = d[chave]
-
-    miolo = render_template_string(
-        FORM_CONTRATOS,
-        modulos=MODULOS,
-        dados_form=form_preenchido,
-        aviso_fila=f"Dados de '{form_preenchido['razao_social'] or 'Cliente'}' transferidos para o contrato.",
-    )
-    return render_pagina_principal("contratos", form_preenchido["modulo"], miolo)
-
-
-@app.route("/fila/<item_id>/excluir", methods=["POST"])
-def excluir_item_fila(item_id: str):
-    estado = carregar_estado_fila()
-    estado["envios"] = [item for item in estado.get("envios", []) if item.get("id") != item_id]
-    salvar_estado_fila(estado)
-    return redirect(url_for("tela_fila"))
-
-
-@app.route("/fila/limpar-aplicados", methods=["POST"])
-def limpar_aplicados_fila():
-    estado = carregar_estado_fila()
-    envios_atuais = estado.get("envios", [])
-    restantes = [item for item in envios_atuais if item.get("status") != "aplicado"]
-    removidos = len(envios_atuais) - len(restantes)
-    estado["envios"] = restantes
-    salvar_estado_fila(estado)
-    return redirect(url_for("tela_fila", limpos=removidos))
-
-
-@app.route("/relatorios", methods=["GET"])
-def tela_relatorios():
-    modulo = request.args.get("modulo", "Trabalhista")
-    miolo = render_template_string(
-        FORM_RELATORIOS,
-        modulos=MODULOS,
-        modulo_atual=modulo if modulo in MODULOS else "Trabalhista",
-        texto_padrao=TEXTO_PADRAO_RELATO,
-    )
-    return render_pagina_principal("relatorios", modulo, miolo)
-
-
-@app.route("/gerar-contrato", methods=["POST"])
-def gerar_contrato():
-    f = request.form
-    dados = {
-        "modulo": f.get("modulo", "Trabalhista"),
-        "razao_social": f.get("razao_social", "").strip(),
-        "cnpj_cpf": f.get("cnpj_cpf", "").strip(),
-        "inscricao_estadual": f.get("inscricao_estadual", "").strip(),
-        "logradouro": f.get("logradouro", "").strip(),
-        "bairro": f.get("bairro", "").strip(),
-        "cidade_uf": f.get("cidade_uf", "").strip(),
-        "cep": f.get("cep", "").strip(),
-        "telefone": f.get("telefone", "").strip(),
-        "email": f.get("email", "").strip(),
-        "rep_nome": f.get("rep_nome", "").strip(),
-        "rep_cargo": f.get("rep_cargo", "").strip(),
-        "rep_nacionalidade": f.get("rep_nacionalidade", "").strip(),
-        "rep_estado_civil": f.get("rep_estado_civil", "").strip(),
-        "rep_profissao": f.get("rep_profissao", "").strip(),
-        "rep_cpf": f.get("rep_cpf", "").strip(),
-        "rep_rg": f.get("rep_rg", "").strip(),
-        "alvo_bem": f.get("alvo_bem", "").strip(),
-        "valor_total": f.get("valor_total", "").strip(),
-        "diarias_ativas": f.get("diarias_ativas", "7 diárias alternadas").strip(),
-        "prazo_dias": f.get("prazo_dias", "20 dias corridos").strip(),
-        "carga_diaria": f.get("carga_diaria", "até 8 horas por turno").strip(),
-        "foro": f.get("foro", "Piracicaba/SP").strip(),
-        "observacoes": f.get("observacoes_contrato", "").strip(),
-    }
-
+def gerar_pdf_contrato_bytes(dados: dict) -> bytes:
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     largura, altura = A4
@@ -1864,7 +1059,7 @@ def gerar_contrato():
     c.drawCentredString(
         largura / 2.0,
         y,
-        f"Instrumento Particular Regido pela Lei Federal nº 13.432/2017 e Código Civil Brasileiro | Módulo: {dados['modulo'].upper()}",
+        f"Instrumento Particular Regido pela Lei Federal nº 13.432/2017 e Código Civil Brasileiro | Módulo: {(dados.get('modulo') or 'Trabalhista').upper()}",
     )
     y -= 18
 
@@ -1891,7 +1086,7 @@ def gerar_contrato():
         y = nova_pag()
     y -= 8
     agora = datetime.now()
-    cidade_local = re.split(r"[/\-]", dados["foro"] or "Piracicaba")[0].strip()
+    cidade_local = re.split(r"[/\-]", dados.get("foro") or "Piracicaba")[0].strip()
     c.setFont("Helvetica", 9)
     c.drawCentredString(largura / 2.0, y, f"{cidade_local}, {data_extenso_br(agora)}.")
     y -= 34
@@ -1905,16 +1100,18 @@ def gerar_contrato():
     y -= 12
 
     c.setFont("Helvetica-Bold", 8.5)
-    c.drawString(x_esq, y, f"CONTRATANTE - {(dados['razao_social'] or 'CONTRATANTE')[:34]}")
+    c.drawString(x_esq, y, f"CONTRATANTE - {(dados.get('razao_social') or 'CONTRATANTE')[:34]}")
     c.drawString(x_dir, y, "CONTRATADO - DETETIVE PARTICULAR")
     y -= 11
 
     c.setFont("Helvetica", 8.5)
-    c.drawString(x_esq, y, f"CNPJ/CPF: {dados['cnpj_cpf'] or '-'}")
+    c.drawString(x_esq, y, f"CNPJ/CPF: {dados.get('cnpj_cpf') or '-'}")
     c.drawString(x_dir, y, "Robert Moisés Eduardo da Silva | CPF: 333.356.558-77")
     y -= 11
 
-    rep_resumo = f"Rep. Legal: {dados['rep_nome']}" + (f" (CPF: {dados['rep_cpf']})" if dados["rep_cpf"] else "")
+    rep_resumo = f"Rep. Legal: {dados.get('rep_nome') or ''}" + (
+        f" (CPF: {dados['rep_cpf']})" if dados.get("rep_cpf") else ""
+    )
     c.drawString(x_esq, y, rep_resumo[:48])
     c.drawString(x_dir, y, "A.I.C - Agência de Investigação Charlie (IM: 687906)")
     y -= 24
@@ -1930,8 +1127,73 @@ def gerar_contrato():
 
     c.save()
     buffer.seek(0)
-    nome_arq = limpar_nome_arquivo("Contrato_AIC", dados["razao_social"] or dados["alvo_bem"])
-    return send_file(buffer, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
+    return buffer.getvalue()
+
+
+def preparar_imagem_bytes(dados: bytes) -> tuple[ImageReader, int, int] | None:
+    if not dados or len(dados) < 16:
+        return None
+    try:
+        img = PILImage.open(io.BytesIO(dados))
+        img.load()
+        img = ImageOps.exif_transpose(img)
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        img.thumbnail((1400, 1400))
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=85)
+        out.seek(0)
+        larg, alt = img.size
+        if larg <= 0 or alt <= 0:
+            return None
+        return ImageReader(out), larg, alt
+    except Exception:
+        return None
+
+
+def extrair_fotos_do_request(files, form) -> tuple[list[tuple[str, str, ImageReader, int, int]], list[str]]:
+    itens_brutos: list[tuple[int, str, str, bytes]] = []
+    falhas: list[str] = []
+    ordem_extra = 10000
+
+    for chave in files.keys():
+        m = re.fullmatch(r"foto_(\d+)", chave)
+        idx = int(m.group(1)) if m else ordem_extra
+        if not m:
+            ordem_extra += 1
+        for arq in files.getlist(chave):
+            if arq is None:
+                continue
+            nome_orig = arq.filename or chave
+            try:
+                arq.stream.seek(0)
+                dados = arq.read()
+            except Exception:
+                dados = b""
+            if dados and len(dados) >= 16:
+                leg = form.get(f"data_hora_{idx}", "").strip() if m else ""
+                itens_brutos.append((idx, nome_orig, leg, dados))
+            elif arq.filename:
+                falhas.append(f"{nome_orig} (sem conteúdo recebido)")
+
+    itens_brutos.sort(key=lambda item: item[0])
+    resultado = []
+    folha_atual = 1
+    pos_na_folha = 1
+    for _, nome_orig, legenda, dados in itens_brutos:
+        img_info = preparar_imagem_bytes(dados)
+        if img_info is not None:
+            reader, w_px, h_px = img_info
+            titulo_reg = f"REGISTRO FOTOGRÁFICO {folha_atual}.{pos_na_folha}"
+            resultado.append((titulo_reg, legenda, reader, w_px, h_px))
+            if pos_na_folha == 1:
+                pos_na_folha = 2
+            else:
+                pos_na_folha = 1
+                folha_atual += 1
+        else:
+            falhas.append(f"{nome_orig} (formato não suportado pelo servidor)")
+    return resultado, falhas
 
 
 def renderizar_pdf_relatorio(
@@ -1942,7 +1204,6 @@ def renderizar_pdf_relatorio(
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     largura, altura = A4
-
     m_esq = 45.0
     m_dir = 45.0
     m_inf = 45.0
@@ -1963,7 +1224,6 @@ def renderizar_pdf_relatorio(
     logo_relatorio = carregar_logo_pdf(max_largura=44.0, max_altura=28.0)
 
     def desenhar_cabecalho_rodape(pag_atual: int):
-        prot_txt = f"PROTOCOLO: {protocolo}"
         desenhar_banner_cabecalho(
             c=c,
             x=m_esq,
@@ -1975,9 +1235,8 @@ def renderizar_pdf_relatorio(
             cor_fundo=COR_PRIMARIA,
             cor_borda=COR_PRIMARIA,
             logo_info=logo_relatorio,
-            texto_direita=prot_txt,
+            texto_direita=f"PROTOCOLO: {protocolo}",
         )
-
         c.setStrokeColor(COR_BORDA)
         c.setLineWidth(0.7)
         c.line(m_esq, 34, largura - m_dir, 34)
@@ -2015,7 +1274,6 @@ def renderizar_pdf_relatorio(
         return altura - 66.0
 
     y = altura - 68.0
-
     c.setFillColor(COR_PRIMARIA)
     c.setFont("Helvetica-Bold", 12.5)
     c.drawCentredString(largura / 2.0, y, "RELATÓRIO CIRCUNSTANCIADO DE INVESTIGAÇÃO PARTICULAR")
@@ -2073,11 +1331,9 @@ def renderizar_pdf_relatorio(
         for lv in linhas_val:
             c.drawString(m_esq + w_col_esq + 6, y_txt, lv)
             y_txt -= 11.5
-
         y = y_base
 
     y -= 14.0
-
     if y < m_inf + 70:
         y = nova_pag()
     y = desenhar_titulo_secao(y, "2 INVENTÁRIO E DISTRIBUIÇÃO DAS EVIDÊNCIAS FOTOGRÁFICAS")
@@ -2096,16 +1352,13 @@ def renderizar_pdf_relatorio(
     w_c1 = util_w * 0.34
     w_c2 = util_w * 0.33
     w_c3 = util_w - w_c1 - w_c2
-    alt_cab_inv = 22.0
-    alt_val_inv = 22.0
-
-    y_cab_b = y - alt_cab_inv
+    y_cab_b = y - 22.0
     c.setFillColor(COR_FUNDO_CAB)
     c.setStrokeColor(COR_BORDA)
     c.setLineWidth(0.6)
-    c.rect(m_esq, y_cab_b, w_c1, alt_cab_inv, stroke=1, fill=1)
-    c.rect(m_esq + w_c1, y_cab_b, w_c2, alt_cab_inv, stroke=1, fill=1)
-    c.rect(m_esq + w_c1 + w_c2, y_cab_b, w_c3, alt_cab_inv, stroke=1, fill=1)
+    c.rect(m_esq, y_cab_b, w_c1, 22.0, stroke=1, fill=1)
+    c.rect(m_esq + w_c1, y_cab_b, w_c2, 22.0, stroke=1, fill=1)
+    c.rect(m_esq + w_c1 + w_c2, y_cab_b, w_c3, 22.0, stroke=1, fill=1)
 
     c.setFillColor(COR_PRIMARIA)
     c.setFont("Helvetica-Bold", 8.0)
@@ -2113,18 +1366,17 @@ def renderizar_pdf_relatorio(
     c.drawCentredString(m_esq + w_c1 + w_c2 / 2.0, y - 14, "FOLHAS DE EVIDÊNCIAS")
     c.drawCentredString(m_esq + w_c1 + w_c2 + w_c3 / 2.0, y - 14, "DISTRIBUIÇÃO NAS PÁGINAS")
 
-    y_val_b = y_cab_b - alt_val_inv
+    y_val_b = y_cab_b - 22.0
     c.setFillColor(colors.white)
-    c.rect(m_esq, y_val_b, w_c1, alt_val_inv, stroke=1, fill=1)
-    c.rect(m_esq + w_c1, y_val_b, w_c2, alt_val_inv, stroke=1, fill=1)
-    c.rect(m_esq + w_c1 + w_c2, y_val_b, w_c3, alt_val_inv, stroke=1, fill=1)
+    c.rect(m_esq, y_val_b, w_c1, 22.0, stroke=1, fill=1)
+    c.rect(m_esq + w_c1, y_val_b, w_c2, 22.0, stroke=1, fill=1)
+    c.rect(m_esq + w_c1 + w_c2, y_val_b, w_c3, 22.0, stroke=1, fill=1)
 
     c.setFillColor(colors.black)
     c.setFont("Helvetica", 9.0)
     c.drawCentredString(m_esq + w_c1 / 2.0, y_cab_b - 14, f"{total_fotos} registro(s) fotográfico(s)")
     c.drawCentredString(m_esq + w_c1 + w_c2 / 2.0, y_cab_b - 14, f"{total_folhas} página(s) (até 2 por folha)")
     c.drawCentredString(m_esq + w_c1 + w_c2 + w_c3 / 2.0, y_cab_b - 14, dist_txt)
-
     y = y_val_b - 14.0
 
     if y < m_inf + 75:
@@ -2157,8 +1409,7 @@ def renderizar_pdf_relatorio(
             )
             y_cursor -= 2.0
 
-            par = fotos_preparadas[idx : idx + 2]
-            for titulo_reg, legenda, reader, w_px, h_px in par:
+            for titulo_reg, legenda, reader, w_px, h_px in fotos_preparadas[idx : idx + 2]:
                 y_bar_b = y_cursor - alt_barra_foto
                 c.setFillColor(COR_FUNDO_CAB)
                 c.setStrokeColor(COR_BORDA)
@@ -2239,8 +1490,855 @@ def renderizar_pdf_relatorio(
     return buffer.getvalue()
 
 
-@app.route("/gerar-relatorio", methods=["POST"])
-def gerar_relatorio():
+# ==============================================================================
+# TEMPLATES HTML — ÁREA ADMINISTRATIVA
+# ==============================================================================
+
+HTML_LOGIN_ADMIN = """<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>A.I.C — Login Administrativo</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: #070d19; color: #e2e8f0; font-family: Arial, sans-serif;
+    }
+    .card {
+      width: 100%; max-width: 380px; background: #0e192d; border: 1px solid #1e293b;
+      border-radius: 10px; padding: 22px;
+    }
+    .sigla { font-size: 24px; font-weight: bold; color: #38bdf8; letter-spacing: 2px; }
+    .sub { font-size: 12px; color: #94a3b8; margin: 4px 0 16px; }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; }
+    input {
+      width: 100%; padding: 9px 10px; margin-bottom: 12px; border-radius: 6px;
+      border: 1px solid #293b56; background: #08101e; color: #f8fafc; font-size: 14px;
+    }
+    button {
+      width: 100%; padding: 11px; border: none; border-radius: 6px;
+      background: #0284c7; color: #fff; font-weight: bold; font-size: 14px; cursor: pointer;
+    }
+    .erro { color: #fca5a5; font-size: 13px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <form class="card" method="post" action="/admin/login">
+    <div class="sigla">A.I.C</div>
+    <div class="sub">Painel Administrativo // Acesso Restrito</div>
+    {% if erro %}<div class="erro">{{ erro }}</div>{% endif %}
+    <label>Usuário</label>
+    <input type="text" name="usuario" required />
+    <label>Senha</label>
+    <input type="password" name="senha" required />
+    <button type="submit">ENTRAR</button>
+  </form>
+</body>
+</html>
+"""
+
+HTML_ADMIN_BASE = """<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>A.I.C — Painel Unificado</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; background: #070d19; color: #e2e8f0; }
+    .layout { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 250px; background: #0b1324; border-right: 1px solid #1e293b;
+      padding: 18px 14px; flex-shrink: 0;
+    }
+    .brand { text-align: center; border-bottom: 1px solid #1e293b; padding-bottom: 14px; margin-bottom: 16px; }
+    .brand-sigla { font-size: 26px; font-weight: bold; color: #38bdf8; letter-spacing: 2px; }
+    .brand-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+    .menu-label { font-size: 11px; text-transform: uppercase; color: #64748b; margin: 14px 0 8px 4px; font-weight: bold; }
+    .nav-btn {
+      display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px;
+      border-radius: 6px; text-decoration: none; color: #cbd5e1; background: #111c33;
+      border: 1px solid #1e293b; font-size: 13px; font-weight: bold;
+    }
+    .nav-btn.ativo { background: #0284c7; color: #fff; border-color: #38bdf8; }
+    .main { flex: 1; padding: 20px; max-width: 1040px; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+      gap: 10px; background: #0e192d; border: 1px solid #1e293b; border-radius: 8px;
+      padding: 12px 16px; margin-bottom: 18px;
+    }
+    .topbar-title { font-size: 15px; font-weight: bold; color: #38bdf8; }
+    .card {
+      background: #0e192d; border: 1px solid #1e293b; border-radius: 8px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card h3 {
+      margin: 0 0 12px 0; font-size: 14px; color: #7dd3fc; text-transform: uppercase;
+      border-bottom: 1px solid #1e293b; padding-bottom: 8px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; }
+    input, textarea, select {
+      width: 100%; padding: 9px 10px; border-radius: 6px; border: 1px solid #293b56;
+      background: #08101e; color: #f8fafc; font-size: 14px;
+    }
+    textarea { min-height: 100px; resize: vertical; }
+    .btn-prim {
+      padding: 10px 15px; border: none; border-radius: 6px; background: #0284c7;
+      color: #fff; font-size: 13px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-block;
+    }
+    .btn-prim:hover { background: #0369a1; }
+    .btn-sec {
+      padding: 9px 13px; border-radius: 6px; background: #1e293b; color: #e2e8f0;
+      border: 1px solid #334155; font-size: 13px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-block;
+    }
+    .btn-ok {
+      padding: 9px 13px; border-radius: 6px; background: #0c2742; color: #7dd3fc;
+      border: 1px solid #38bdf8; font-size: 13px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-block;
+    }
+    .btn-del {
+      padding: 8px 12px; border-radius: 6px; background: #2a1418; color: #fca5a5;
+      border: 1px solid #7f1d1d; font-size: 12px; font-weight: bold; cursor: pointer;
+    }
+    .btn-submit {
+      width: 100%; padding: 13px; border: none; border-radius: 8px;
+      background: #0284c7; color: #fff; font-size: 15px; font-weight: bold; cursor: pointer;
+    }
+    .aviso {
+      padding: 11px 14px; border-radius: 6px; background: #082f49; border: 1px solid #38bdf8;
+      color: #e0f2fe; font-size: 13px; margin-bottom: 14px;
+    }
+    .cliente-box {
+      background: #091222; border: 1px solid #1e293b; border-radius: 8px;
+      padding: 14px; margin-bottom: 12px;
+    }
+    .cliente-topo {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 6px;
+    }
+    .cliente-nome { font-size: 15px; font-weight: bold; color: #f8fafc; }
+    .meta { font-size: 12px; color: #94a3b8; margin-bottom: 10px; }
+    .acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .link-box {
+      margin-top: 12px; padding: 12px; border-radius: 6px;
+      background: #08101e; border: 1px solid #0284c7;
+    }
+    .link-row { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+    .link-row input { flex: 1; min-width: 240px; }
+    @media (max-width: 780px) {
+      .layout { flex-direction: column; }
+      .sidebar { width: 100%; border-right: none; border-bottom: 1px solid #1e293b; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-sigla">A.I.C</div>
+        <div class="brand-sub">AGÊNCIA DE INVESTIGAÇÃO CHARLIE</div>
+      </div>
+      <div class="menu-label">Gestão & Fluxo</div>
+      <a class="nav-btn {{ 'ativo' if aba == 'clientes' else '' }}" href="/admin/clientes">ÁREA DO CLIENTE (PASTA / LINKS)</a>
+      <a class="nav-btn {{ 'ativo' if aba == 'contratos' else '' }}" href="/admin/contratos">CONTRATOS PDF</a>
+      <a class="nav-btn {{ 'ativo' if aba == 'relatorios' else '' }}" href="/admin/relatorios">RELATÓRIOS PDF</a>
+    </aside>
+    <main class="main">
+      <div class="topbar">
+        <div class="topbar-title">A.I.C // SISTEMA UNIFICADO</div>
+        <div>
+          <a class="btn-ok" href="/admin/clientes">Acessar área do cliente</a>
+          <a class="btn-sec" href="/admin/logout">Sair</a>
+        </div>
+      </div>
+      {{ conteudo | safe }}
+    </main>
+  </div>
+</body>
+</html>
+"""
+
+ADMIN_CLIENTES_BODY = """
+{% if aviso %}
+  <div class="aviso">{{ aviso }}</div>
+{% endif %}
+
+<div class="card">
+  <h3>Área do Cliente — Gerar Link da Proposta</h3>
+  <p style="margin:0 0 10px; font-size:13px; color:#cbd5e1;">
+    Gere um link para o cliente inserir nome/razão social, cidade (e bairro em Piracicaba) e prazo, calcular o orçamento e seguir até o contrato e relatório.
+  </p>
+  <form method="post" action="/admin/gerar-link-cliente" style="margin:0;">
+    <button type="submit" class="btn-prim">Área do cliente (gerar link)</button>
+  </form>
+  {% if link_gerado %}
+    <div class="link-box">
+      <label>Link ativo gerado para o cliente (mantém-se ativo e atualiza a data):</label>
+      <div class="link-row">
+        <input id="link_cli_input" type="text" value="{{ link_gerado }}" readonly />
+        <button type="button" class="btn-sec" onclick="copiarLinkCli()">Copiar link</button>
+        <a class="btn-ok" href="{{ link_gerado }}" target="_blank">Abrir link</a>
+      </div>
+    </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3>Pastas / Registros por Nome ou Razão Social (Expiração de 7 dias após postagem do relatório)</h3>
+  {% if clientes %}
+    {% for c in clientes %}
+      <div class="cliente-box">
+        <div class="cliente-topo">
+          <div class="cliente-nome">
+            Pasta: {{ c.pasta_nome }} — {{ c.nome_razao or 'Aguardando preenchimento do cliente' }}
+          </div>
+          <span class="btn-sec" style="padding:4px 10px; font-size:11px;">
+            Atualizado: {{ c.ultima_atualizacao }}
+          </span>
+        </div>
+        <div class="meta">
+          Criado em: {{ c.criado_em }}
+          | Proposta: {{ c.proposta.investimento if c.proposta else 'Pendente' }}
+          | Prazo: {{ c.proposta.prazo_dias if c.proposta else '-' }}
+          | Aceita: {{ 'Sim' if c.proposta_aceita else 'Não' }}
+          | Contrato gerado: {{ 'Sim (dados do formulário apagados)' if c.contrato_gerado else 'Não' }}
+          {% if c.relatorio_postado_em %}
+            | Relatório postado em: {{ c.relatorio_postado_em }} (Exclui tudo em: {{ c.expira_em }})
+          {% endif %}
+        </div>
+        <div class="acoes">
+          <a class="btn-ok" href="/c/{{ c.token }}" target="_blank">Proposta</a>
+          <a class="btn-sec" href="/admin/contratos?cliente_id={{ c.id }}">Contrato</a>
+          <a class="btn-prim" href="/admin/cliente/{{ c.id }}/relatorio">Inserir relatório</a>
+          <form method="post" action="/admin/cliente/{{ c.id }}/excluir" style="margin:0;">
+            <button type="submit" class="btn-del">Excluir agora</button>
+          </form>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p style="margin:0; font-size:13px; color:#94a3b8;">Nenhum cliente registrado no momento.</p>
+  {% endif %}
+</div>
+
+<script>
+  function copiarLinkCli() {
+    const inp = document.getElementById("link_cli_input");
+    if (!inp) return;
+    navigator.clipboard.writeText(inp.value).catch(() => { inp.select(); document.execCommand("copy"); });
+  }
+</script>
+"""
+
+ADMIN_INSERIR_RELATORIO_BODY = """
+{% if aviso %}
+  <div class="aviso">{{ aviso }}</div>
+{% endif %}
+<div class="card">
+  <h3>Inserir Relatório em PDF — {{ cliente.nome_razao or cliente.pasta_nome }}</h3>
+  <p style="margin:0 0 12px; font-size:13px; color:#cbd5e1;">
+    Pasta: <strong>{{ cliente.pasta_nome }}</strong> | Prazo do caso: <strong>{{ cliente.proposta.prazo_dias if cliente.proposta else '20 dias corridos' }}</strong>.
+    Após postar o relatório, ele fica disponível para o cliente baixar por <strong>7 dias</strong> e depois todos os dados do cliente são excluídos.
+  </p>
+  <form method="post" action="/admin/cliente/{{ cliente.id }}/relatorio" enctype="multipart/form-data">
+    <label for="arquivo_relatorio">Selecionar Relatório (PDF)</label>
+    <input id="arquivo_relatorio" type="file" name="arquivo_relatorio" accept="application/pdf,.pdf" required style="margin-bottom:14px;" />
+    <button type="submit" class="btn-submit">POSTAR RELATÓRIO E INICIAR CONTAGEM DE 7 DIAS</button>
+  </form>
+</div>
+"""
+
+ADMIN_CONTRATOS_BODY = """
+<form method="post" action="/admin/gerar-contrato">
+  <input type="hidden" name="cliente_id" value="{{ cliente_id or '' }}" />
+  <div class="card">
+    <h3>Módulo Operacional</h3>
+    <label for="modulo_contrato">Módulo</label>
+    <select id="modulo_contrato" name="modulo">
+      {% for m in modulos %}
+        <option value="{{ m }}" {{ 'selected' if m == dados_form.modulo else '' }}>{{ m }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="card">
+    <h3>1. Qualificação do Contratante</h3>
+    <div class="grid-2">
+      <div><label>Razão Social / Nome Completo</label><input type="text" name="razao_social" value="{{ dados_form.razao_social }}" required /></div>
+      <div><label>CNPJ / CPF</label><input type="text" name="cnpj_cpf" value="{{ dados_form.cnpj_cpf }}" /></div>
+      <div><label>Inscrição Estadual</label><input type="text" name="inscricao_estadual" value="{{ dados_form.inscricao_estadual }}" /></div>
+      <div><label>Logradouro e Número</label><input type="text" name="logradouro" value="{{ dados_form.logradouro }}" /></div>
+      <div><label>Bairro</label><input type="text" name="bairro" value="{{ dados_form.bairro }}" /></div>
+      <div><label>Cidade / UF</label><input type="text" name="cidade_uf" value="{{ dados_form.cidade_uf or 'Piracicaba/SP' }}" /></div>
+      <div><label>CEP</label><input type="text" name="cep" value="{{ dados_form.cep }}" /></div>
+      <div><label>Telefone / WhatsApp</label><input type="text" name="telefone" value="{{ dados_form.telefone }}" /></div>
+      <div><label>E-mail</label><input type="email" name="email" value="{{ dados_form.email }}" /></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>2. Representante Legal (se PJ)</h3>
+    <div class="grid-2">
+      <div><label>Nome Completo</label><input type="text" name="rep_nome" value="{{ dados_form.rep_nome }}" /></div>
+      <div><label>Cargo / Função</label><input type="text" name="rep_cargo" value="{{ dados_form.rep_cargo }}" /></div>
+      <div><label>Nacionalidade</label><input type="text" name="rep_nacionalidade" value="{{ dados_form.rep_nacionalidade or 'brasileiro(a)' }}" /></div>
+      <div><label>Estado Civil</label><input type="text" name="rep_estado_civil" value="{{ dados_form.rep_estado_civil }}" /></div>
+      <div><label>Profissão</label><input type="text" name="rep_profissao" value="{{ dados_form.rep_profissao }}" /></div>
+      <div><label>CPF</label><input type="text" name="rep_cpf" value="{{ dados_form.rep_cpf }}" /></div>
+      <div><label>RG</label><input type="text" name="rep_rg" value="{{ dados_form.rep_rg }}" /></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>3. Objeto, Prazo, Valor e Foro</h3>
+    <div class="grid-2">
+      <div><label>Alvo / Investigado(a) ou Bem</label><input type="text" name="alvo_bem" value="{{ dados_form.alvo_bem }}" required /></div>
+      <div><label>Valor Total Líquido R$</label><input type="text" name="valor_total" value="{{ dados_form.valor_total }}" /></div>
+    </div>
+    <div class="grid-3" style="margin-top:12px;">
+      <div><label>Diárias</label><input type="text" name="diarias_ativas" value="{{ dados_form.diarias_ativas or '7 diárias alternadas' }}" /></div>
+      <div><label>Prazo</label><input type="text" name="prazo_dias" value="{{ dados_form.prazo_dias or '20 dias corridos' }}" /></div>
+      <div><label>Turno / Carga</label><input type="text" name="carga_diaria" value="{{ dados_form.carga_diaria or 'até 8 horas por turno' }}" /></div>
+    </div>
+    <div class="grid-2" style="margin-top:12px;">
+      <div><label>Foro</label><input type="text" name="foro" value="{{ dados_form.foro or 'Piracicaba/SP' }}" /></div>
+      <div><label>Observações</label><input type="text" name="observacoes_contrato" value="{{ dados_form.observacoes_contrato }}" /></div>
+    </div>
+  </div>
+  <button class="btn-submit" type="submit">SALVAR E GERAR CONTRATO EM PDF</button>
+</form>
+"""
+
+ADMIN_RELATORIOS_BODY = """
+<form id="form-relatorio" method="post" action="/admin/gerar-relatorio" enctype="multipart/form-data">
+  <div class="card">
+    <h3>Módulo Operacional</h3>
+    <label for="modulo_relatorio">Módulo</label>
+    <select id="modulo_relatorio" name="modulo">
+      {% for m in modulos %}
+        <option value="{{ m }}" {{ 'selected' if m == modulo_atual else '' }}>{{ m }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="card">
+    <h3>1. Ficha Técnica</h3>
+    <div class="grid-2">
+      <div><label>Contratante / Razão Social</label><input type="text" name="contratante" required /></div>
+      <div><label>CNPJ / CPF</label><input type="text" name="doc_contratante" /></div>
+      <div><label>Representante Legal</label><input type="text" name="rep_legal" /></div>
+      <div><label>Alvo / Investigado(a) / Objeto</label><input type="text" name="alvo_objeto" required /></div>
+      <div><label>Período Apurado</label><input type="text" name="periodo_diligencias" /></div>
+      <div><label>Protocolo Interno (opcional)</label><input type="text" name="protocolo_custom" /></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>3. Relato Circunstanciado</h3>
+    <textarea name="relato" rows="8" required>{{ texto_padrao }}</textarea>
+  </div>
+  <div class="card">
+    <h3>5. Pranchas de Evidências Fotográficas (2 Fotos por Folha)</h3>
+    <div id="pranchas-container"></div>
+    <button type="button" class="btn-ok" style="width:100%;margin-bottom:10px;" onclick="adicionarPaginaFotos()">+ INSERIR NOVA FOLHA (2 FOTOS)</button>
+  </div>
+  <button class="btn-submit" type="submit">SALVAR E GERAR RELATÓRIO TÉCNICO EM PDF</button>
+</form>
+<script>
+  let numeroPrancha = 0, contadorFotos = 0;
+  function criarBlocoFoto(indiceFoto, folhaNum, posNum) {
+    const div = document.createElement("div");
+    div.style.cssText = "background:#091222;border:1px solid #1e293b;border-radius:6px;padding:10px;margin-bottom:10px;";
+    div.innerHTML = `
+      <div style="font-size:13px;font-weight:bold;color:#38bdf8;margin-bottom:8px;">Registro ${folhaNum}.${posNum} (Foto ${indiceFoto})</div>
+      <div class="grid-2">
+        <div><label>Imagem</label><input type="file" name="foto_${indiceFoto}" accept="image/*" /></div>
+        <div><label>Data / Hora / Endereço</label><input type="text" name="data_hora_${indiceFoto}" /></div>
+      </div>`;
+    return div;
+  }
+  function adicionarPaginaFotos() {
+    numeroPrancha += 1;
+    const f1 = contadorFotos + 1, f2 = contadorFotos + 2;
+    contadorFotos += 2;
+    const c = document.getElementById("pranchas-container");
+    c.appendChild(criarBlocoFoto(f1, numeroPrancha, 1));
+    c.appendChild(criarBlocoFoto(f2, numeroPrancha, 2));
+  }
+  adicionarPaginaFotos();
+</script>
+"""
+
+# ==============================================================================
+# TEMPLATES HTML — ÁREA DO CLIENTE (COM BOTÃO "FALAR COM A.I.C" EM TODAS AS TELAS)
+# ==============================================================================
+
+CLIENTE_BASE = """<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>A.I.C — Área do Cliente</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: "Segoe UI", Arial, sans-serif;
+      background: linear-gradient(180deg, #030712 0%, #061024 60%, #030712 100%);
+      color: #e2f1ff; min-height: 100vh; padding: 20px 14px 40px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      background: rgba(7, 17, 36, 0.95); border: 1px solid rgba(0, 229, 255, 0.35);
+      border-radius: 12px; padding: 14px 18px; margin-bottom: 16px;
+    }
+    .brand { font-size: 20px; font-weight: 800; color: #00e5ff; letter-spacing: 2px; }
+    .sub { font-size: 11px; color: #7dd3fc; }
+    .btn-wpp-aic {
+      background: #128c7e; color: #ffffff; border: 1px solid #25d366;
+      padding: 10px 15px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 13px;
+      display: inline-block;
+    }
+    .card {
+      background: rgba(7, 17, 36, 0.94); border: 1px solid rgba(0, 229, 255, 0.32);
+      border-radius: 12px; padding: 20px; margin-bottom: 16px;
+    }
+    h2 { margin: 0 0 10px; font-size: 16px; color: #00e5ff; }
+    .info-box {
+      background: rgba(3, 10, 24, 0.85); border: 1px solid rgba(30, 58, 95, 0.9);
+      border-left: 3px solid #00e5ff; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px;
+    }
+    .lbl { font-size: 11px; text-transform: uppercase; color: #38bdf8; font-weight: 700; margin-bottom: 3px; }
+    .val { font-size: 14px; color: #f8fafc; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    label { display: block; font-size: 12px; color: #bae6fd; margin-bottom: 4px; }
+    input, select {
+      width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #1e3a5f;
+      background: #040d1e; color: #f8fafc; font-size: 14px;
+    }
+    .btn-calc {
+      width: 100%; padding: 13px; margin-top: 14px; border-radius: 8px;
+      border: 1px solid #00e5ff; background: linear-gradient(90deg, #0284c7, #00b8d4);
+      color: #fff; font-size: 15px; font-weight: 800; cursor: pointer;
+    }
+    .btn-acao {
+      display: inline-block; padding: 12px 16px; border-radius: 8px; text-decoration: none;
+      font-weight: 700; font-size: 14px; border: 1px solid #00e5ff; background: #0284c7; color: #fff; cursor: pointer;
+    }
+    .btn-sec {
+      display: inline-block; padding: 12px 16px; border-radius: 8px; text-decoration: none;
+      font-weight: 700; font-size: 14px; border: 1px solid #38bdf8; background: rgba(2,132,199,0.2); color: #7dd3fc; cursor: pointer;
+    }
+    .alerta-lembrete {
+      background: rgba(2, 132, 199, 0.2); border: 1px solid #00e5ff; border-radius: 10px;
+      padding: 14px; margin-bottom: 16px; color: #e0f2fe; font-size: 14px; line-height: 1.5;
+    }
+    @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <div class="brand">A.I.C</div>
+        <div class="sub">Agência de Investigação Charlie // Data ativa: {{ data_atual }}</div>
+      </div>
+      <a class="btn-wpp-aic" href="{{ whatsapp_aic_url }}" target="_blank" rel="noopener noreferrer">
+        Falar com A.I.C
+      </a>
+    </div>
+    {{ miolo | safe }}
+  </div>
+</body>
+</html>
+"""
+
+CLIENTE_PROPOSTA_BODY = """
+{% if not proposta %}
+  <div class="card">
+    <h2>Solicitar Orçamento e Proposta</h2>
+    <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
+      Preencha os dados abaixo e clique em <strong>Calcular orçamento</strong>.
+    </p>
+    <form method="post" action="/c/{{ token }}/calcular">
+      <div class="grid-2">
+        <div>
+          <label for="nome_razao">Nome Completo ou Razão Social</label>
+          <input id="nome_razao" type="text" name="nome_razao" required />
+        </div>
+        <div>
+          <label for="modulo">Área / Segmento</label>
+          <select id="modulo" name="modulo">
+            {% for m in modulos %}
+              <option value="{{ m }}">{{ m }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="cidade">Cidade onde será feito</label>
+          <input id="cidade" type="text" name="cidade" id="campo_cidade" oninput="toggleBairro()" required />
+        </div>
+        <div id="bloco_bairro">
+          <label for="bairro">Bairro (se for em Piracicaba)</label>
+          <input id="bairro" type="text" name="bairro" placeholder="Ex.: Centro, Cidade Jardim..." />
+        </div>
+        <div>
+          <label for="prazo">Prazo que precisa que seja feito (dias corridos)</label>
+          <input id="prazo" type="text" name="prazo" placeholder="Ex.: 20 dias corridos ou 15" required />
+        </div>
+      </div>
+      <button type="submit" class="btn-calc">Calcular orçamento</button>
+    </form>
+  </div>
+{% else %}
+  <div class="card">
+    <h2>Proposta de Serviços</h2>
+    <div class="info-box"><div class="lbl">Nome / Razão Social</div><div class="val">{{ proposta.cliente }}</div></div>
+    <div class="info-box"><div class="lbl">Local</div><div class="val">{{ proposta.local }}</div></div>
+    <div class="info-box"><div class="lbl">Prazo</div><div class="val">{{ proposta.prazo_dias }}</div></div>
+    <div class="info-box"><div class="lbl">Investimento Total</div><div class="val" style="font-size:20px;font-weight:800;color:#00e5ff;">{{ proposta.investimento }}</div></div>
+    <div class="info-box"><div class="lbl">Condição de Pagamento</div><div class="val">{{ proposta.pagamento }}</div></div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
+      <form method="post" action="/c/{{ token }}/aceitar" style="margin:0;">
+        <button type="submit" class="btn-acao">Aceitar proposta e acessar formulário</button>
+      </form>
+      <a class="btn-sec" href="/c/{{ token }}/contrato">Acessar contrato</a>
+      <a class="btn-sec" href="/c/{{ token }}/relatorio">Acessar relatório</a>
+    </div>
+  </div>
+{% endif %}
+"""
+
+CLIENTE_FORMULARIO_BODY = """
+<div class="card">
+  <h2>Formulário do Contratante</h2>
+  <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
+    Após gerar o contrato, os dados deste formulário serão excluídos do servidor para sua proteção.
+  </p>
+  <form method="post" action="/c/{{ token }}/formulario">
+    <div class="grid-2">
+      <div><label>Nome Completo / Razão Social</label><input type="text" name="razao_social" value="{{ proposta.cliente if proposta else '' }}" required /></div>
+      <div><label>CNPJ / CPF</label><input type="text" name="cnpj_cpf" required /></div>
+      <div><label>Inscrição Estadual (se aplicável)</label><input type="text" name="inscricao_estadual" /></div>
+      <div><label>Endereço / Logradouro e Nº</label><input type="text" name="logradouro" required /></div>
+      <div><label>Bairro</label><input type="text" name="bairro" value="{{ proposta.bairro if proposta else '' }}" required /></div>
+      <div><label>Cidade / UF</label><input type="text" name="cidade_uf" value="{{ proposta.local if proposta else '' }}" required /></div>
+      <div><label>CEP</label><input type="text" name="cep" /></div>
+      <div><label>Telefone / WhatsApp</label><input type="text" name="telefone" required /></div>
+      <div><label>E-mail</label><input type="email" name="email" required /></div>
+      <div><label>Representante Legal (se PJ)</label><input type="text" name="rep_nome" /></div>
+      <div><label>CPF do Representante</label><input type="text" name="rep_cpf" /></div>
+      <div><label>Identificação do(s) Investigado(s) ou Bem</label><input type="text" name="alvo_bem" required /></div>
+    </div>
+    <button type="submit" class="btn-calc">Gerar contrato</button>
+  </form>
+</div>
+"""
+
+CLIENTE_CONTRATO_BODY = """
+{% if lembrete_assinatura %}
+  <div class="alerta-lembrete">
+    <strong>Lembrete importante:</strong> Baixe o contrato em PDF e envie assinado via WhatsApp para a <strong>A.I.C</strong>.
+    <div style="margin-top:10px;">
+      <a class="btn-wpp-aic" href="{{ whatsapp_aic_url }}" target="_blank" rel="noopener noreferrer">
+        Enviar contrato assinado via WhatsApp para A.I.C
+      </a>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <h2>Contrato de Prestação de Serviços</h2>
+  {% if contrato_gerado %}
+    <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
+      Contrato gerado. Os dados do formulário foram removidos do servidor, mantendo apenas o orçamento e o acompanhamento do caso.
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a class="btn-acao" href="/c/{{ token }}/contrato.pdf">Gerar contrato em PDF</a>
+      <a class="btn-sec" href="/c/{{ token }}/relatorio">Acessar relatório</a>
+      <a class="btn-sec" href="/c/{{ token }}">Voltar à proposta</a>
+    </div>
+  {% else %}
+    <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
+      Preencha o formulário para gerar o contrato.
+    </p>
+    <a class="btn-acao" href="/c/{{ token }}/formulario">Ir para o formulário</a>
+  {% endif %}
+</div>
+"""
+
+CLIENTE_RELATORIO_BODY = """
+<div class="card">
+  <h2>Relatório do Caso</h2>
+  <div class="info-box">
+    <div class="lbl">Prazo informado</div>
+    <div class="val">{{ status_rel.dias_prazo }} dias corridos (Liberação após prazo: {{ status_rel.data_liberacao_prevista }})</div>
+  </div>
+
+  {% if not status_rel.prazo_cumprido %}
+    <p style="font-size:14px;color:#bae6fd;">
+      O relatório estará disponível após os dias corridos do prazo. Faltam <strong>{{ status_rel.dias_restantes_prazo }}</strong> dia(s).
+    </p>
+  {% elif not status_rel.tem_arquivo_relatorio %}
+    <p style="font-size:14px;color:#bae6fd;">
+      Prazo concluído. O relatório em PDF ainda está sendo finalizado e postado pela A.I.C.
+    </p>
+  {% else %}
+    <p style="font-size:14px;color:#e0f2fe;">
+      Relatório disponível para download em PDF até <strong>{{ cliente.expira_em }}</strong> ({{ status_rel.dias_restantes_7d }} dia(s) restantes antes da exclusão automática dos dados).
+    </p>
+    <a class="btn-acao" href="/c/{{ token }}/relatorio.pdf">Baixar relatório em PDF</a>
+  {% endif %}
+
+  <div style="margin-top:16px;">
+    <a class="btn-sec" href="/c/{{ token }}">Voltar para proposta</a>
+  </div>
+</div>
+"""
+
+
+def render_cliente_shell(cliente: dict, miolo: str):
+    return render_template_string(
+        CLIENTE_BASE,
+        token=cliente["token"],
+        data_atual=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        whatsapp_aic_url=WHATSAPP_AIC_URL,
+        miolo=miolo,
+    )
+
+
+def render_admin_shell(aba: str, conteudo: str):
+    return render_template_string(HTML_ADMIN_BASE, aba=aba, conteudo=conteudo)
+
+
+# ==============================================================================
+# ROTAS ADMINISTRATIVAS
+# ==============================================================================
+
+@app.route("/", methods=["GET"])
+def raiz():
+    if admin_autenticado():
+        return redirect(url_for("admin_clientes"))
+    return redirect(url_for("login_admin"))
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def login_admin():
+    erro = ""
+    if request.method == "POST":
+        u = (request.form.get("usuario") or "").strip()
+        s = (request.form.get("senha") or "").strip()
+        if hmac.compare_digest(u, USUARIO_ADMIN) and hmac.compare_digest(s, SENHA_ADMIN):
+            resp = make_response(redirect(url_for("admin_clientes")))
+            resp.set_cookie(
+                NOME_COOKIE_ADMIN,
+                _gerar_token_admin(u),
+                httponly=True,
+                samesite="Lax",
+            )
+            return resp
+        erro = "Usuário ou senha inválidos."
+    return render_template_string(HTML_LOGIN_ADMIN, erro=erro)
+
+
+@app.route("/admin/logout", methods=["GET"])
+def logout_admin():
+    resp = make_response(redirect(url_for("login_admin")))
+    resp.delete_cookie(NOME_COOKIE_ADMIN)
+    return resp
+
+
+@app.route("/admin/clientes", methods=["GET"])
+@exigir_admin
+def admin_clientes():
+    estado = carregar_e_limpar_estado()
+    lista = sorted(
+        estado.get("clientes", {}).values(),
+        key=lambda x: x.get("criado_em_iso", ""),
+        reverse=True,
+    )
+    link_gerado = request.args.get("link_gerado", "").strip()
+    aviso = request.args.get("aviso", "").strip()
+    corpo = render_template_string(
+        ADMIN_CLIENTES_BODY,
+        clientes=lista,
+        link_gerado=link_gerado,
+        aviso=aviso,
+    )
+    return render_admin_shell("clientes", corpo)
+
+
+@app.route("/admin/gerar-link-cliente", methods=["POST"])
+@exigir_admin
+def admin_gerar_link_cliente():
+    novo = criar_novo_link_cliente()
+    url_cli = url_for("cliente_proposta", token=novo["token"], _external=True)
+    return redirect(url_for("admin_clientes", link_gerado=url_cli, aviso="Link da área do cliente gerado."))
+
+
+@app.route("/admin/cliente/<cliente_id>/excluir", methods=["POST"])
+@exigir_admin
+def admin_excluir_cliente(cliente_id: str):
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        c = estado.get("clientes", {}).pop(cliente_id, None)
+        if c and c.get("pasta_nome"):
+            shutil.rmtree(os.path.join(PASTA_CLIENTES, c["pasta_nome"]), ignore_errors=True)
+        _salvar_estado_locked(estado)
+    return redirect(url_for("admin_clientes", aviso="Dados e pasta do cliente excluídos."))
+
+
+@app.route("/admin/cliente/<cliente_id>/relatorio", methods=["GET", "POST"])
+@exigir_admin
+def admin_inserir_relatorio(cliente_id: str):
+    estado = carregar_e_limpar_estado()
+    cliente = estado.get("clientes", {}).get(cliente_id)
+    if not cliente:
+        return redirect(url_for("admin_clientes", aviso="Cliente não encontrado ou já expirado."))
+
+    if request.method == "POST":
+        arq = request.files.get("arquivo_relatorio")
+        if not arq or not arq.filename:
+            corpo = render_template_string(
+                ADMIN_INSERIR_RELATORIO_BODY,
+                cliente=cliente,
+                aviso="Selecione um arquivo PDF antes de enviar.",
+            )
+            return render_admin_shell("clientes", corpo)
+
+        agora = datetime.now()
+        expira_dt = agora + timedelta(days=7)
+        with ESTADO_LOCK:
+            estado_real = _carregar_estado_locked()
+            cli_real = estado_real.get("clientes", {}).get(cliente_id)
+            if not cli_real:
+                return redirect(url_for("admin_clientes"))
+            pasta = _garantir_pasta_cliente(cli_real)
+            nome_pdf = "relatorio_final.pdf"
+            caminho_pdf = os.path.join(pasta, nome_pdf)
+            arq.save(caminho_pdf)
+
+            cli_real["relatorio_arquivo"] = nome_pdf
+            cli_real["relatorio_postado_em"] = agora.strftime("%d/%m/%Y %H:%M")
+            cli_real["relatorio_postado_iso"] = agora.isoformat()
+            cli_real["expira_em"] = expira_dt.strftime("%d/%m/%Y %H:%M")
+            cli_real["expira_em_iso"] = expira_dt.isoformat()
+            cli_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+            _salvar_estado_locked(estado_real)
+
+        return redirect(
+            url_for(
+                "admin_clientes",
+                aviso=f"Relatório postado para {cliente.get('nome_razao') or cliente.get('pasta_nome')}. Expiração em 7 dias ({expira_dt.strftime('%d/%m/%Y %H:%M')}).",
+            )
+        )
+
+    corpo = render_template_string(ADMIN_INSERIR_RELATORIO_BODY, cliente=cliente, aviso="")
+    return render_admin_shell("clientes", corpo)
+
+
+@app.route("/admin/contratos", methods=["GET"])
+@exigir_admin
+def admin_contratos():
+    cliente_id = request.args.get("cliente_id", "").strip()
+    estado = carregar_e_limpar_estado()
+    dados_form = {
+        "modulo": "Trabalhista",
+        "razao_social": "",
+        "cnpj_cpf": "",
+        "inscricao_estadual": "",
+        "logradouro": "",
+        "bairro": "",
+        "cidade_uf": "Piracicaba/SP",
+        "cep": "",
+        "telefone": "",
+        "email": "",
+        "rep_nome": "",
+        "rep_cargo": "",
+        "rep_nacionalidade": "brasileiro(a)",
+        "rep_estado_civil": "",
+        "rep_profissao": "",
+        "rep_cpf": "",
+        "rep_rg": "",
+        "alvo_bem": "",
+        "valor_total": "",
+        "diarias_ativas": "7 diárias alternadas",
+        "prazo_dias": "20 dias corridos",
+        "carga_diaria": "até 8 horas por turno",
+        "foro": "Piracicaba/SP",
+        "observacoes_contrato": "",
+    }
+    if cliente_id and cliente_id in estado.get("clientes", {}):
+        c = estado["clientes"][cliente_id]
+        prop = c.get("proposta") or {}
+        dados_form["modulo"] = prop.get("modulo") or "Trabalhista"
+        dados_form["razao_social"] = c.get("nome_razao") or prop.get("cliente") or ""
+        dados_form["bairro"] = prop.get("bairro") or ""
+        dados_form["cidade_uf"] = prop.get("local") or "Piracicaba/SP"
+        dados_form["prazo_dias"] = prop.get("prazo_dias") or "20 dias corridos"
+        if prop.get("valor_numerico"):
+            dados_form["valor_total"] = str(prop["valor_numerico"])
+
+    corpo = render_template_string(
+        ADMIN_CONTRATOS_BODY,
+        modulos=MODULOS,
+        dados_form=dados_form,
+        cliente_id=cliente_id,
+    )
+    return render_admin_shell("contratos", corpo)
+
+
+@app.route("/admin/gerar-contrato", methods=["POST"])
+@exigir_admin
+def admin_gerar_contrato():
+    f = request.form
+    dados = {
+        "modulo": f.get("modulo", "Trabalhista"),
+        "razao_social": f.get("razao_social", "").strip(),
+        "cnpj_cpf": f.get("cnpj_cpf", "").strip(),
+        "inscricao_estadual": f.get("inscricao_estadual", "").strip(),
+        "logradouro": f.get("logradouro", "").strip(),
+        "bairro": f.get("bairro", "").strip(),
+        "cidade_uf": f.get("cidade_uf", "").strip(),
+        "cep": f.get("cep", "").strip(),
+        "telefone": f.get("telefone", "").strip(),
+        "email": f.get("email", "").strip(),
+        "rep_nome": f.get("rep_nome", "").strip(),
+        "rep_cargo": f.get("rep_cargo", "").strip(),
+        "rep_nacionalidade": f.get("rep_nacionalidade", "").strip(),
+        "rep_estado_civil": f.get("rep_estado_civil", "").strip(),
+        "rep_profissao": f.get("rep_profissao", "").strip(),
+        "rep_cpf": f.get("rep_cpf", "").strip(),
+        "rep_rg": f.get("rep_rg", "").strip(),
+        "alvo_bem": f.get("alvo_bem", "").strip(),
+        "valor_total": f.get("valor_total", "").strip(),
+        "diarias_ativas": f.get("diarias_ativas", "7 diárias alternadas").strip(),
+        "prazo_dias": f.get("prazo_dias", "20 dias corridos").strip(),
+        "carga_diaria": f.get("carga_diaria", "até 8 horas por turno").strip(),
+        "foro": f.get("foro", "Piracicaba/SP").strip(),
+        "observacoes": f.get("observacoes_contrato", "").strip(),
+    }
+    pdf_bytes = gerar_pdf_contrato_bytes(dados)
+    nome_arq = limpar_nome_arquivo("Contrato_AIC", dados["razao_social"] or dados["alvo_bem"])
+    return send_file(io.BytesIO(pdf_bytes), as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
+
+
+@app.route("/admin/relatorios", methods=["GET"])
+@exigir_admin
+def admin_relatorios():
+    modulo = request.args.get("modulo", "Trabalhista")
+    corpo = render_template_string(
+        ADMIN_RELATORIOS_BODY,
+        modulos=MODULOS,
+        modulo_atual=modulo if modulo in MODULOS else "Trabalhista",
+        texto_padrao=TEXTO_PADRAO_RELATO,
+    )
+    return render_admin_shell("relatorios", corpo)
+
+
+@app.route("/admin/gerar-relatorio", methods=["POST"])
+@exigir_admin
+def admin_gerar_relatorio():
     f = request.form
     agora = datetime.now()
     modulo = f.get("modulo", "Trabalhista")
@@ -2258,29 +2356,228 @@ def gerar_relatorio():
         "relato": f.get("relato", "").strip(),
         "agora": agora,
     }
-
     fotos_preparadas, falhas = extrair_fotos_do_request(request.files, f)
-
     if falhas and not fotos_preparadas:
-        msg_falhas = "<br>".join(falhas)
-        return (
-            f"<h3>Não foi possível carregar as imagens enviadas</h3>"
-            f"<p>{msg_falhas}</p>"
-            f"<p><a href='/relatorios'>Voltar para Relatórios</a></p>"
-        ), 400
+        return f"<h3>Erro ao carregar imagens</h3><p>{'<br>'.join(falhas)}</p>", 400
 
     pdf_temp = renderizar_pdf_relatorio(dados, fotos_preparadas, None)
-    total_pags = len(re.findall(rb"/Type\s*/Page\b", pdf_temp))
-    if total_pags < 1:
-        total_pags = 1
-
+    total_pags = max(1, len(re.findall(rb"/Type\s*/Page\b", pdf_temp)))
     pdf_final = renderizar_pdf_relatorio(dados, fotos_preparadas, total_pags)
-
     nome_arq = limpar_nome_arquivo(
         "Relatorio_Tecnico_AIC",
         dados["alvo_objeto"] if dados["alvo_objeto"] != "-" else dados["contratante"],
     )
     return send_file(io.BytesIO(pdf_final), as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
+
+
+# ==============================================================================
+# ROTAS PÚBLICAS — ÁREA DO CLIENTE
+# ==============================================================================
+
+@app.route("/c/<token>", methods=["GET"])
+def cliente_proposta(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    miolo = render_template_string(
+        CLIENTE_PROPOSTA_BODY,
+        token=token,
+        proposta=cliente.get("proposta"),
+        modulos=MODULOS,
+    )
+    return render_cliente_shell(cliente, miolo)
+
+
+@app.route("/c/<token>/calcular", methods=["POST"])
+def cliente_calcular_proposta(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    f = request.form
+    nome_razao = (f.get("nome_razao") or "").strip()
+    cidade = (f.get("cidade") or "").strip()
+    bairro = (f.get("bairro") or "").strip()
+    prazo = (f.get("prazo") or "").strip()
+    modulo = (f.get("modulo") or "Investigação Social").strip()
+
+    prop = calcular_orcamento_oculto(
+        nome_razao=nome_razao,
+        cidade=cidade,
+        bairro=bairro,
+        prazo_raw=prazo,
+        modulo=modulo,
+    )
+    agora = datetime.now()
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        c_real = estado.get("clientes", {}).get(cliente["id"])
+        if c_real:
+            c_real["nome_razao"] = nome_razao
+            c_real["modulo"] = prop["modulo"]
+            c_real["proposta"] = prop
+            c_real["pasta_nome"] = slug_pasta_cliente(nome_razao, c_real["id"])
+            _garantir_pasta_cliente(c_real)
+            c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+            _salvar_estado_locked(estado)
+
+    return redirect(url_for("cliente_proposta", token=token))
+
+
+@app.route("/c/<token>/aceitar", methods=["POST"])
+def cliente_aceitar_proposta(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    agora = datetime.now()
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        c_real = estado.get("clientes", {}).get(cliente["id"])
+        if c_real:
+            c_real["proposta_aceita"] = True
+            c_real["proposta_aceita_em"] = agora.strftime("%d/%m/%Y %H:%M")
+            c_real["proposta_aceita_em_iso"] = agora.isoformat()
+            c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+            _salvar_estado_locked(estado)
+
+    return redirect(url_for("cliente_formulario", token=token))
+
+
+@app.route("/c/<token>/formulario", methods=["GET", "POST"])
+def cliente_formulario(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    if request.method == "POST":
+        f = request.form
+        razao_social = (f.get("razao_social") or cliente.get("nome_razao") or "").strip()
+        form_dados = {
+            "modulo": (cliente.get("proposta") or {}).get("modulo") or "Investigação Social",
+            "razao_social": razao_social,
+            "cnpj_cpf": (f.get("cnpj_cpf") or "").strip(),
+            "inscricao_estadual": (f.get("inscricao_estadual") or "").strip(),
+            "logradouro": (f.get("logradouro") or "").strip(),
+            "bairro": (f.get("bairro") or "").strip(),
+            "cidade_uf": (f.get("cidade_uf") or "").strip(),
+            "cep": (f.get("cep") or "").strip(),
+            "telefone": (f.get("telefone") or "").strip(),
+            "email": (f.get("email") or "").strip(),
+            "rep_nome": (f.get("rep_nome") or "").strip(),
+            "rep_cpf": (f.get("rep_cpf") or "").strip(),
+            "alvo_bem": (f.get("alvo_bem") or "").strip(),
+            "valor_total": str((cliente.get("proposta") or {}).get("valor_numerico") or ""),
+            "prazo_dias": (cliente.get("proposta") or {}).get("prazo_dias") or "20 dias corridos",
+        }
+        agora = datetime.now()
+        with ESTADO_LOCK:
+            estado = _carregar_estado_locked()
+            c_real = estado.get("clientes", {}).get(cliente["id"])
+            if c_real:
+                if razao_social:
+                    c_real["nome_razao"] = razao_social
+                    c_real["pasta_nome"] = slug_pasta_cliente(razao_social, c_real["id"])
+                _garantir_pasta_cliente(c_real)
+                c_real["formulario_dados"] = form_dados
+                c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+                _salvar_estado_locked(estado)
+
+        return redirect(url_for("cliente_contrato", token=token, gerar="1"))
+
+    miolo = render_template_string(
+        CLIENTE_FORMULARIO_BODY,
+        token=token,
+        proposta=cliente.get("proposta"),
+    )
+    return render_cliente_shell(cliente, miolo)
+
+
+@app.route("/c/<token>/contrato", methods=["GET"])
+def cliente_contrato(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    agora = datetime.now()
+    lembrete_assinatura = False
+
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        c_real = estado.get("clientes", {}).get(cliente["id"])
+        if c_real and c_real.get("formulario_dados"):
+            dados_form = c_real["formulario_dados"]
+            pdf_bytes = gerar_pdf_contrato_bytes(dados_form)
+            pasta = _garantir_pasta_cliente(c_real)
+            with open(os.path.join(pasta, "contrato_gerado.pdf"), "wb") as fp:
+                fp.write(pdf_bytes)
+
+            # Exclui os dados do formulário do servidor após gerar o contrato, mantendo o orçamento
+            c_real["formulario_dados"] = None
+            c_real["contrato_gerado"] = True
+            c_real["contrato_gerado_em"] = agora.strftime("%d/%m/%Y %H:%M")
+            c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+            _salvar_estado_locked(estado)
+            lembrete_assinatura = True
+            cliente = json.loads(json.dumps(c_real))
+        elif cliente.get("contrato_gerado"):
+            lembrete_assinatura = True
+
+    miolo = render_template_string(
+        CLIENTE_CONTRATO_BODY,
+        token=token,
+        contrato_gerado=bool(cliente.get("contrato_gerado")),
+        lembrete_assinatura=lembrete_assinatura,
+        whatsapp_aic_url=WHATSAPP_AIC_URL,
+    )
+    return render_cliente_shell(cliente, miolo)
+
+
+@app.route("/c/<token>/contrato.pdf", methods=["GET"])
+def cliente_contrato_pdf(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente or not cliente.get("contrato_gerado"):
+        return "<h3>Contrato não disponível.</h3>", 404
+    caminho_pdf = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], "contrato_gerado.pdf")
+    if not os.path.exists(caminho_pdf):
+        return "<h3>Arquivo do contrato não encontrado.</h3>", 404
+    nome_arq = limpar_nome_arquivo("Contrato_AIC", cliente.get("nome_razao") or "Cliente")
+    return send_file(caminho_pdf, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
+
+
+@app.route("/c/<token>/relatorio", methods=["GET"])
+def cliente_relatorio(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    st = status_relatorio_cliente(cliente)
+    miolo = render_template_string(
+        CLIENTE_RELATORIO_BODY,
+        token=token,
+        cliente=cliente,
+        status_rel=st,
+    )
+    return render_cliente_shell(cliente, miolo)
+
+
+@app.route("/c/<token>/relatorio.pdf", methods=["GET"])
+def cliente_relatorio_pdf(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    st = status_relatorio_cliente(cliente)
+    if not st["relatorio_disponivel"] or not cliente.get("relatorio_arquivo"):
+        return "<h3>Relatório ainda não disponível.</h3>", 403
+
+    caminho_pdf = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], cliente["relatorio_arquivo"])
+    if not os.path.exists(caminho_pdf):
+        return "<h3>Arquivo do relatório não encontrado.</h3>", 404
+
+    nome_arq = limpar_nome_arquivo("Relatorio_AIC", cliente.get("nome_razao") or "Cliente")
+    return send_file(caminho_pdf, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
 
 
 if __name__ == "__main__":
