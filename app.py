@@ -13,8 +13,10 @@ from reportlab.pdfgen import canvas
 
 app = Flask(__name__)
 
-PASTA_DADOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+PASTA_BASE = os.path.dirname(os.path.abspath(__file__))
+PASTA_DADOS = os.path.join(PASTA_BASE, "data")
 ARQUIVO_FILA = os.path.join(PASTA_DADOS, "fila_clientes.json")
+CAMINHO_LOGO = os.path.join(PASTA_BASE, "logo-aic.jpg")
 
 MODULOS = [
     "Trabalhista",
@@ -75,6 +77,35 @@ TEXTO_METODOLOGIA_PADRAO = (
     "matrizes sob guarda técnica para eventual exibição ou perícia judicial, caso "
     "requisitado pela autoridade competente."
 )
+
+
+def carregar_logo_pdf(max_largura: float = 75.0, max_altura: float = 34.0) -> tuple[ImageReader, float, float] | None:
+    if not os.path.exists(CAMINHO_LOGO):
+        return None
+    try:
+        with PILImage.open(CAMINHO_LOGO) as img:
+            img = ImageOps.exif_transpose(img)
+            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                img_pronta = img.convert("RGBA")
+                formato = "PNG"
+            else:
+                img_pronta = img.convert("RGB")
+                formato = "JPEG"
+
+            larg_px, alt_px = img_pronta.size
+            if larg_px <= 0 or alt_px <= 0:
+                return None
+
+            escala = min(max_largura / float(larg_px), max_altura / float(alt_px))
+            draw_w = larg_px * escala
+            draw_h = alt_px * escala
+
+            buf = io.BytesIO()
+            img_pronta.save(buf, format=formato, optimize=True)
+            buf.seek(0)
+            return ImageReader(buf), draw_w, draw_h
+    except Exception:
+        return None
 
 
 def carregar_estado_fila() -> dict:
@@ -1742,13 +1773,26 @@ def gerar_contrato():
         c.setFont("Helvetica", 9.5)
         return altura - m_sup
 
+    logo_contrato = carregar_logo_pdf(max_largura=72.0, max_altura=34.0)
     y = altura - m_sup
+    y_topo_cab = y
+
+    if logo_contrato:
+        reader_logo, lw, lh = logo_contrato
+        c.drawImage(reader_logo, m_esq, y_topo_cab - lh + 2, width=lw, height=lh, mask="auto")
+
     c.setFont("Helvetica-Bold", 11)
     c.drawCentredString(largura / 2.0, y, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
     y -= 13
     c.setFont("Helvetica", 9)
     c.drawCentredString(largura / 2.0, y, "(19) 99025-6320 | charlie.investigacaosp@gmail.com")
-    y -= 16
+    y -= 14
+
+    if logo_contrato:
+        _, _, lh = logo_contrato
+        y = min(y, y_topo_cab - lh - 6)
+
+    y -= 4
     c.setFont("Helvetica-Bold", 11)
     c.drawCentredString(largura / 2.0, y, "CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE INVESTIGAÇÃO PARTICULAR")
     y -= 13
@@ -1852,24 +1896,33 @@ def renderizar_pdf_relatorio(
 
     total_fotos = len(fotos_preparadas)
     total_folhas = (total_fotos + 1) // 2 if total_fotos > 0 else 0
+    logo_relatorio = carregar_logo_pdf(max_largura=58.0, max_altura=25.0)
 
     def desenhar_cabecalho_rodape(pag_atual: int):
-        c.setFillColor(COR_PRIMARIA)
-        c.setFont("Helvetica-Bold", 11)
-        c.drawString(m_esq, altura - 30, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
-
-        c.setFillColor(COR_TEXTO_SUAVE)
-        c.setFont("Helvetica", 8.5)
-        c.drawString(
-            m_esq,
-            altura - 42,
-            "Investigação Particular Profissional  |  Tel: (19) 99025-6320  |  E-mail: charlie.investigacaosp@gmail.com",
-        )
-
         prot_txt = f"PROTOCOLO: {protocolo}"
         c.setFont("Helvetica-Bold", 8.5)
         w_prot = c.stringWidth(prot_txt, "Helvetica-Bold", 8.5) + 14
         x_prot = largura - m_dir - w_prot
+
+        x_texto = m_esq
+        if logo_relatorio:
+            reader_logo, lw, lh = logo_relatorio
+            y_logo = altura - 21 - lh
+            c.drawImage(reader_logo, m_esq, y_logo, width=lw, height=lh, mask="auto")
+            x_texto = m_esq + lw + 8.0
+
+        c.setFillColor(COR_PRIMARIA)
+        c.setFont("Helvetica-Bold", 10.5)
+        c.drawString(x_texto, altura - 29, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
+
+        c.setFillColor(COR_TEXTO_SUAVE)
+        c.setFont("Helvetica", 8.0)
+        c.drawString(
+            x_texto,
+            altura - 41,
+            "Investigação Particular Profissional  |  Tel: (19) 99025-6320  |  E-mail: charlie.investigacaosp@gmail.com",
+        )
+
         c.setFillColor(COR_FUNDO_CAB)
         c.setStrokeColor(COR_BORDA)
         c.setLineWidth(0.7)
