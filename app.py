@@ -745,10 +745,11 @@ def carregar_e_limpar_estado() -> dict:
         return json.loads(json.dumps(estado))
 
 
-def criar_novo_link_cliente() -> dict:
+def criar_novo_link_cliente(modulo_inicial: str = "Levantamento de Dados") -> dict:
     agora = datetime.now()
     cid = secrets.token_hex(6)
     token = secrets.token_urlsafe(9)
+    modulo_limpo = modulo_inicial if modulo_inicial in MODULOS else "Levantamento de Dados"
     with ESTADO_LOCK:
         estado = _carregar_estado_locked()
         _aplicar_expiracao_7_dias_locked(estado, agora)
@@ -756,7 +757,8 @@ def criar_novo_link_cliente() -> dict:
             "id": cid,
             "token": token,
             "nome_razao": "",
-            "modulo": "Levantamento de Dados",
+            "modulo": modulo_limpo,
+            "modulo_pre_selecionado": modulo_limpo,
             "criado_em": agora.strftime("%d/%m/%Y %H:%M"),
             "criado_em_iso": agora.isoformat(),
             "ultima_atualizacao": agora.strftime("%d/%m/%Y %H:%M"),
@@ -1761,6 +1763,43 @@ HTML_ADMIN_BASE = """<!doctype html>
     }
     .link-row { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
     .link-row input { flex: 1; min-width: 240px; }
+    .controle-flutuante {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 999;
+      width: 310px;
+      max-width: calc(100vw - 24px);
+      background: #0e192d;
+      border: 1px solid #38bdf8;
+      border-radius: 10px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+    .controle-flutuante-topo {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      background: #082f49;
+      border-bottom: 1px solid #1e3a5f;
+      font-size: 12px;
+      font-weight: bold;
+      color: #7dd3fc;
+    }
+    .controle-flutuante-corpo {
+      padding: 12px;
+    }
+    .btn-mini {
+      background: #0e192d;
+      color: #e0f2fe;
+      border: 1px solid #38bdf8;
+      border-radius: 5px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: bold;
+      cursor: pointer;
+    }
     @media (max-width: 780px) {
       .layout { flex-direction: column; }
       .sidebar { width: 100%; border-right: none; border-bottom: 1px solid #1e293b; }
@@ -1803,14 +1842,24 @@ ADMIN_CLIENTES_BODY = """
 <div class="card">
   <h3>Área do Cliente — Gerar Link da Proposta</h3>
   <p style="margin:0 0 10px; font-size:13px; color:#cbd5e1;">
-    Gere um link para o cliente escolher a modalidade (Levantamento de Dados e Pesquisa de Antecedentes sem campo por R$ 500,00 e prazo de 48h, ou serviços com campo), calcular o orçamento e seguir até o contrato e relatório.
+    Escolha o módulo que será feito (no controle flutuante ou aqui abaixo) para gerar o link do cliente já na opção escolhida.
   </p>
-  <form method="post" action="/admin/gerar-link-cliente" style="margin:0;">
-    <button type="submit" class="btn-prim">Área do cliente (gerar link)</button>
+  <form method="post" action="/admin/gerar-link-cliente" class="grid-2" style="align-items:end;">
+    <div>
+      <label for="modulo_gerar_card">Módulo que será feito</label>
+      <select id="modulo_gerar_card" name="modulo_inicial" onchange="sincronizarModuloFlutuante(this.value)">
+        {% for m in modulos %}
+          <option value="{{ m }}" {{ 'selected' if m == modulo_selecionado else '' }}>{{ m }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <button type="submit" class="btn-prim" style="width:100%;">Área do cliente (gerar link)</button>
+    </div>
   </form>
   {% if link_gerado %}
     <div class="link-box">
-      <label>Link ativo gerado para o cliente (mantém-se ativo e atualiza a data):</label>
+      <label>Link ativo gerado para o cliente — Módulo inicial: <strong>{{ modulo_selecionado }}</strong></label>
       <div class="link-row">
         <input id="link_cli_input" type="text" value="{{ link_gerado }}" readonly />
         <button type="button" class="btn-sec" onclick="copiarLinkCli()">Copiar link</button>
@@ -1818,6 +1867,22 @@ ADMIN_CLIENTES_BODY = """
       </div>
     </div>
   {% endif %}
+</div>
+
+<div id="controle_flutuante_link" class="controle-flutuante">
+  <div class="controle-flutuante-topo">
+    <span>GERAR LINK // MÓDULO</span>
+    <button type="button" class="btn-mini" onclick="alternarControleFlutuante()">_</button>
+  </div>
+  <form id="corpo_controle_flutuante" class="controle-flutuante-corpo" method="post" action="/admin/gerar-link-cliente">
+    <label for="modulo_flutuante">Módulo que será feito</label>
+    <select id="modulo_flutuante" name="modulo_inicial" onchange="sincronizarModuloCard(this.value)" style="margin-bottom:10px;">
+      {% for m in modulos %}
+        <option value="{{ m }}" {{ 'selected' if m == modulo_selecionado else '' }}>{{ m }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn-prim" style="width:100%;">Gerar link do cliente</button>
+  </form>
 </div>
 
 <div class="card">
@@ -1830,7 +1895,7 @@ ADMIN_CLIENTES_BODY = """
             Pasta: {{ c.pasta_nome }} — {{ c.nome_razao or 'Aguardando preenchimento do cliente' }}
           </div>
           <span class="btn-sec" style="padding:4px 10px; font-size:11px;">
-            Atualizado: {{ c.ultima_atualizacao }}
+            Módulo: {{ c.modulo_pre_selecionado or c.modulo or '-' }} | {{ c.ultima_atualizacao }}
           </span>
         </div>
         <div class="meta">
@@ -1859,6 +1924,22 @@ ADMIN_CLIENTES_BODY = """
 </div>
 
 <script>
+  function sincronizarModuloFlutuante(val) {
+    const f = document.getElementById("modulo_flutuante");
+    if (f) f.value = val;
+  }
+
+  function sincronizarModuloCard(val) {
+    const c = document.getElementById("modulo_gerar_card");
+    if (c) c.value = val;
+  }
+
+  function alternarControleFlutuante() {
+    const corpo = document.getElementById("corpo_controle_flutuante");
+    if (!corpo) return;
+    corpo.style.display = corpo.style.display === "none" ? "block" : "none";
+  }
+
   function copiarLinkCli() {
     const inp = document.getElementById("link_cli_input");
     if (!inp) return;
@@ -2108,7 +2189,7 @@ CLIENTE_PROPOSTA_BODY = """
           <label for="modulo">Modalidade / Área</label>
           <select id="modulo" name="modulo" onchange="atualizarCamposModalidade()">
             {% for m in modulos %}
-              <option value="{{ m }}" {{ 'selected' if m == 'Levantamento de Dados' else '' }}>{{ m }}</option>
+              <option value="{{ m }}" {{ 'selected' if m == modulo_inicial else '' }}>{{ m }}</option>
             {% endfor %}
           </select>
         </div>
@@ -2526,9 +2607,15 @@ def admin_clientes():
     )
     link_gerado = request.args.get("link_gerado", "").strip()
     aviso = request.args.get("aviso", "").strip()
+    modulo_sel = request.args.get("modulo", "Levantamento de Dados").strip()
+    if modulo_sel not in MODULOS:
+        modulo_sel = "Levantamento de Dados"
+
     corpo = render_template_string(
         ADMIN_CLIENTES_BODY,
         clientes=lista,
+        modulos=MODULOS,
+        modulo_selecionado=modulo_sel,
         link_gerado=link_gerado,
         aviso=aviso,
     )
@@ -2538,9 +2625,19 @@ def admin_clientes():
 @app.route("/admin/gerar-link-cliente", methods=["POST"])
 @exigir_admin
 def admin_gerar_link_cliente():
-    novo = criar_novo_link_cliente()
+    modulo_escolhido = (request.form.get("modulo_inicial") or "Levantamento de Dados").strip()
+    if modulo_escolhido not in MODULOS:
+        modulo_escolhido = "Levantamento de Dados"
+    novo = criar_novo_link_cliente(modulo_inicial=modulo_escolhido)
     url_cli = url_for("cliente_proposta", token=novo["token"], _external=True)
-    return redirect(url_for("admin_clientes", link_gerado=url_cli, aviso="Link da área do cliente gerado."))
+    return redirect(
+        url_for(
+            "admin_clientes",
+            link_gerado=url_cli,
+            modulo=modulo_escolhido,
+            aviso=f"Link gerado para o módulo: {modulo_escolhido}.",
+        )
+    )
 
 
 @app.route("/admin/cliente/<cliente_id>/excluir", methods=["POST"])
@@ -2641,7 +2738,7 @@ def admin_contratos():
     if cliente_id and cliente_id in estado.get("clientes", {}):
         c = estado["clientes"][cliente_id]
         prop = c.get("proposta") or {}
-        dados_form["modulo"] = prop.get("modulo") or "Levantamento de Dados"
+        dados_form["modulo"] = prop.get("modulo") or c.get("modulo_pre_selecionado") or "Levantamento de Dados"
         dados_form["razao_social"] = c.get("nome_razao") or prop.get("cliente") or ""
         dados_form["bairro"] = prop.get("bairro") or ""
         dados_form["cidade_uf"] = prop.get("local") or "Piracicaba/SP"
@@ -2760,11 +2857,16 @@ def cliente_proposta(token: str):
     if not cliente:
         return "<h3>Link inválido ou expirado.</h3>", 404
 
+    modulo_inicial = cliente.get("modulo_pre_selecionado") or cliente.get("modulo") or "Levantamento de Dados"
+    if modulo_inicial not in MODULOS:
+        modulo_inicial = "Levantamento de Dados"
+
     miolo = render_template_string(
         CLIENTE_PROPOSTA_BODY,
         token=token,
         proposta=cliente.get("proposta"),
         modulos=MODULOS,
+        modulo_inicial=modulo_inicial,
     )
     return render_cliente_shell(cliente, miolo)
 
@@ -2777,7 +2879,7 @@ def cliente_calcular_proposta(token: str):
 
     f = request.form
     nome_razao = (f.get("nome_razao") or "").strip()
-    modulo = (f.get("modulo") or "Levantamento de Dados").strip()
+    modulo = (f.get("modulo") or cliente.get("modulo_pre_selecionado") or "Levantamento de Dados").strip()
     sem_campo = eh_servico_sem_campo(modulo)
 
     if sem_campo:
