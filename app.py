@@ -12,6 +12,7 @@ import unicodedata
 import urllib.parse
 from datetime import datetime, timedelta
 from functools import wraps
+from zoneinfo import ZoneInfo
 
 from flask import (
     Flask,
@@ -36,6 +37,13 @@ except ImportError:
     HAS_REQUESTS = False
 
 app = Flask(__name__)
+
+TZ_BRASILIA = ZoneInfo("America/Sao_Paulo")
+
+
+def agora_br() -> datetime:
+    return datetime.now(TZ_BRASILIA).replace(tzinfo=None)
+
 
 PASTA_BASE = os.path.dirname(os.path.abspath(__file__))
 PASTA_DADOS = os.environ.get("AIC_DATA_DIR", os.path.join(PASTA_BASE, "data"))
@@ -589,7 +597,7 @@ def calcular_orcamento_oculto(
                 "Sem necessidade de trabalho de campo",
                 "Entrega do resultado em até 48 horas",
             ],
-            "calculado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "calculado_em": agora_br().strftime("%d/%m/%Y %H:%M"),
         }
 
     cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
@@ -679,7 +687,7 @@ def calcular_orcamento_oculto(
         "pagamento": condicao_pagamento,
         "validade": "5 dias corridos",
         "incluso": itens_inclusos,
-        "calculado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+        "calculado_em": agora_br().strftime("%d/%m/%Y %H:%M"),
     }
 
 
@@ -738,7 +746,7 @@ def _aplicar_expiracao_7_dias_locked(estado: dict, agora: datetime) -> bool:
 
 
 def carregar_e_limpar_estado() -> dict:
-    agora = datetime.now()
+    agora = agora_br()
     with ESTADO_LOCK:
         estado = _carregar_estado_locked()
         if _aplicar_expiracao_7_dias_locked(estado, agora):
@@ -747,7 +755,7 @@ def carregar_e_limpar_estado() -> dict:
 
 
 def criar_novo_link_cliente(modulo_inicial: str = "Levantamento de Dados") -> dict:
-    agora = datetime.now()
+    agora = agora_br()
     cid = secrets.token_hex(6)
     token = secrets.token_urlsafe(9)
     modulo_limpo = modulo_inicial if modulo_inicial in MODULOS else "Levantamento de Dados"
@@ -788,7 +796,7 @@ def criar_novo_link_cliente(modulo_inicial: str = "Levantamento de Dados") -> di
 
 def obter_cliente_por_token(token: str) -> dict | None:
     estado = carregar_e_limpar_estado()
-    agora_str = datetime.now().strftime("%d/%m/%Y %H:%M")
+    agora_str = agora_br().strftime("%d/%m/%Y %H:%M")
     encontrado = None
     for c in estado.get("clientes", {}).values():
         if c.get("token") == token:
@@ -806,7 +814,7 @@ def obter_cliente_por_token(token: str) -> dict | None:
 
 
 def status_relatorio_cliente(cliente: dict, agora: datetime | None = None) -> dict:
-    agora = agora or datetime.now()
+    agora = agora or agora_br()
     prop = cliente.get("proposta") or {}
     sem_campo = bool(prop.get("sem_campo")) or eh_servico_sem_campo(prop.get("modulo"))
     dias_prazo = int(prop.get("dias_prazo") or (2 if sem_campo else 20))
@@ -1225,7 +1233,7 @@ def gerar_pdf_contrato_bytes(dados: dict) -> bytes:
     if y < m_inf + 125:
         y = nova_pag()
     y -= 8
-    agora = datetime.now()
+    agora = agora_br()
     cidade_local = re.split(r"[/\-]", dados.get("foro") or "Piracicaba")[0].strip()
     c.setFont("Helvetica", 9)
     c.drawCentredString(largura / 2.0, y, f"{cidade_local}, {data_extenso_br(agora)}.")
@@ -2576,7 +2584,7 @@ def render_cliente_shell(cliente: dict, miolo: str):
     return render_template_string(
         CLIENTE_BASE,
         token=cliente["token"],
-        data_atual=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        data_atual=agora_br().strftime("%d/%m/%Y %H:%M"),
         whatsapp_aic_url=WHATSAPP_AIC_URL,
         miolo=miolo,
     )
@@ -2747,7 +2755,7 @@ def admin_inserir_relatorio(cliente_id: str):
             )
             return render_admin_shell("clientes", corpo)
 
-        agora = datetime.now()
+        agora = agora_br()
         expira_dt = agora + timedelta(days=7)
         with ESTADO_LOCK:
             estado_real = _carregar_estado_locked()
@@ -2900,7 +2908,7 @@ def admin_relatorios():
 @exigir_admin
 def admin_gerar_relatorio():
     f = request.form
-    agora = datetime.now()
+    agora = agora_br()
     modulo = f.get("modulo", "Trabalhista")
     cod_mod = CODIGOS_MODULO.get(modulo, "GER")
     protocolo = f.get("protocolo_custom", "").strip() or f"AIC-{agora.strftime('%Y%m%d')}-{cod_mod}"
@@ -2984,7 +2992,7 @@ def cliente_calcular_proposta(token: str):
         modulo=modulo,
         uf=estado_uf,
     )
-    agora = datetime.now()
+    agora = agora_br()
     with ESTADO_LOCK:
         estado = _carregar_estado_locked()
         c_real = estado.get("clientes", {}).get(cliente["id"])
@@ -3006,7 +3014,7 @@ def cliente_aceitar_proposta(token: str):
     if not cliente:
         return "<h3>Link inválido ou expirado.</h3>", 404
 
-    agora = datetime.now()
+    agora = agora_br()
     with ESTADO_LOCK:
         estado = _carregar_estado_locked()
         c_real = estado.get("clientes", {}).get(cliente["id"])
@@ -3066,7 +3074,7 @@ def cliente_formulario(token: str):
             "valor_total": str(prop.get("valor_numerico") or ("500.0" if sem_campo else "")),
             "prazo_dias": "48 horas" if sem_campo else (prop.get("prazo_dias") or "20 dias corridos"),
         }
-        agora = datetime.now()
+        agora = agora_br()
         with ESTADO_LOCK:
             estado = _carregar_estado_locked()
             c_real = estado.get("clientes", {}).get(cliente["id"])
@@ -3097,7 +3105,7 @@ def cliente_contrato(token: str):
     if not cliente:
         return "<h3>Link inválido ou expirado.</h3>", 404
 
-    agora = datetime.now()
+    agora = agora_br()
     lembrete_assinatura = False
 
     with ESTADO_LOCK:
@@ -3162,7 +3170,7 @@ def cliente_enviar_contrato_assinado(token: str):
     if not nome_limpo.lower().endswith(".pdf"):
         nome_limpo = f"{nome_limpo}.pdf"
 
-    agora = datetime.now()
+    agora = agora_br()
     with ESTADO_LOCK:
         estado = _carregar_estado_locked()
         c_real = estado.get("clientes", {}).get(cliente["id"])
@@ -3319,7 +3327,7 @@ def cliente_enviar_comprovante(token: str):
     if not ext:
         nome_limpo = f"{nome_limpo}.pdf"
 
-    agora = datetime.now()
+    agora = agora_br()
     with ESTADO_LOCK:
         estado = _carregar_estado_locked()
         c_real = estado.get("clientes", {}).get(cliente["id"])
