@@ -79,7 +79,7 @@ TEXTO_METODOLOGIA_PADRAO = (
 )
 
 
-def carregar_logo_pdf(max_largura: float = 75.0, max_altura: float = 34.0) -> tuple[ImageReader, float, float] | None:
+def carregar_logo_pdf(max_largura: float = 52.0, max_altura: float = 34.0) -> tuple[ImageReader, float, float] | None:
     if not os.path.exists(CAMINHO_LOGO):
         return None
     try:
@@ -106,6 +106,72 @@ def carregar_logo_pdf(max_largura: float = 75.0, max_altura: float = 34.0) -> tu
             return ImageReader(buf), draw_w, draw_h
     except Exception:
         return None
+
+
+def desenhar_banner_cabecalho(
+    c: canvas.Canvas,
+    x: float,
+    y_topo: float,
+    largura_banner: float,
+    altura_banner: float,
+    titulo: str,
+    subtitulo: str,
+    cor_fundo,
+    cor_borda,
+    logo_info: tuple[ImageReader, float, float] | None = None,
+    texto_direita: str | None = None,
+) -> float:
+    y_base = y_topo - altura_banner
+
+    c.setFillColor(cor_fundo)
+    c.setStrokeColor(cor_borda)
+    c.setLineWidth(1.0)
+    c.rect(x, y_base, largura_banner, altura_banner, stroke=1, fill=1)
+
+    x_conteudo = x + 10.0
+    largura_logo_reservada = 0.0
+
+    if logo_info:
+        reader_logo, lw, lh = logo_info
+        pad_v = max(2.0, (altura_banner - lh) / 2.0)
+        y_logo = y_base + pad_v
+        c.drawImage(reader_logo, x + 8.0, y_logo, width=lw, height=lh, mask="auto")
+        largura_logo_reservada = lw + 10.0
+        x_conteudo = x + 8.0 + largura_logo_reservada
+
+    w_dir_reservada = 0.0
+    if texto_direita:
+        c.setFont("Helvetica-Bold", 8.0)
+        w_box = c.stringWidth(texto_direita, "Helvetica-Bold", 8.0) + 14.0
+        h_box = 16.0
+        x_box = x + largura_banner - w_box - 8.0
+        y_box = y_base + (altura_banner - h_box) / 2.0
+
+        c.setFillColor(colors.HexColor("#1e293b"))
+        c.setStrokeColor(colors.HexColor("#38bdf8"))
+        c.setLineWidth(0.7)
+        c.roundRect(x_box, y_box, w_box, h_box, 3, stroke=1, fill=1)
+
+        c.setFillColor(colors.white)
+        c.drawString(x_box + 7.0, y_box + 5.0, texto_direita)
+        w_dir_reservada = w_box + 14.0
+
+    largura_texto = max(60.0, largura_banner - (x_conteudo - x) - w_dir_reservada - 8.0)
+    centro_texto_x = x_conteudo + largura_texto / 2.0
+
+    c.setFillColor(colors.white)
+    if subtitulo:
+        c.setFont("Helvetica-Bold", 10.5)
+        c.drawCentredString(centro_texto_x, y_base + altura_banner * 0.58, titulo)
+        c.setFillColor(colors.HexColor("#e2e8f0"))
+        c.setFont("Helvetica", 8.0)
+        c.drawCentredString(centro_texto_x, y_base + altura_banner * 0.24, subtitulo)
+    else:
+        c.setFont("Helvetica-Bold", 11.0)
+        c.drawCentredString(centro_texto_x, y_base + altura_banner * 0.38, titulo)
+
+    c.setFillColor(colors.black)
+    return y_base
 
 
 def carregar_estado_fila() -> dict:
@@ -1773,26 +1839,24 @@ def gerar_contrato():
         c.setFont("Helvetica", 9.5)
         return altura - m_sup
 
-    logo_contrato = carregar_logo_pdf(max_largura=72.0, max_altura=34.0)
+    logo_contrato = carregar_logo_pdf(max_largura=48.0, max_altura=34.0)
     y = altura - m_sup
-    y_topo_cab = y
 
-    if logo_contrato:
-        reader_logo, lw, lh = logo_contrato
-        c.drawImage(reader_logo, m_esq, y_topo_cab - lh + 2, width=lw, height=lh, mask="auto")
+    y = desenhar_banner_cabecalho(
+        c=c,
+        x=m_esq,
+        y_topo=y,
+        largura_banner=util_w,
+        altura_banner=42.0,
+        titulo="A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE",
+        subtitulo="(19) 99025-6320  |  charlie.investigacaosp@gmail.com",
+        cor_fundo=COR_PRIMARIA,
+        cor_borda=COR_PRIMARIA,
+        logo_info=logo_contrato,
+    )
+    y -= 16.0
 
-    c.setFont("Helvetica-Bold", 11)
-    c.drawCentredString(largura / 2.0, y, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
-    y -= 13
-    c.setFont("Helvetica", 9)
-    c.drawCentredString(largura / 2.0, y, "(19) 99025-6320 | charlie.investigacaosp@gmail.com")
-    y -= 14
-
-    if logo_contrato:
-        _, _, lh = logo_contrato
-        y = min(y, y_topo_cab - lh - 6)
-
-    y -= 4
+    c.setFillColor(colors.black)
     c.setFont("Helvetica-Bold", 11)
     c.drawCentredString(largura / 2.0, y, "CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE INVESTIGAÇÃO PARTICULAR")
     y -= 13
@@ -1896,43 +1960,23 @@ def renderizar_pdf_relatorio(
 
     total_fotos = len(fotos_preparadas)
     total_folhas = (total_fotos + 1) // 2 if total_fotos > 0 else 0
-    logo_relatorio = carregar_logo_pdf(max_largura=58.0, max_altura=25.0)
+    logo_relatorio = carregar_logo_pdf(max_largura=44.0, max_altura=28.0)
 
     def desenhar_cabecalho_rodape(pag_atual: int):
         prot_txt = f"PROTOCOLO: {protocolo}"
-        c.setFont("Helvetica-Bold", 8.5)
-        w_prot = c.stringWidth(prot_txt, "Helvetica-Bold", 8.5) + 14
-        x_prot = largura - m_dir - w_prot
-
-        x_texto = m_esq
-        if logo_relatorio:
-            reader_logo, lw, lh = logo_relatorio
-            y_logo = altura - 21 - lh
-            c.drawImage(reader_logo, m_esq, y_logo, width=lw, height=lh, mask="auto")
-            x_texto = m_esq + lw + 8.0
-
-        c.setFillColor(COR_PRIMARIA)
-        c.setFont("Helvetica-Bold", 10.5)
-        c.drawString(x_texto, altura - 29, "A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE")
-
-        c.setFillColor(COR_TEXTO_SUAVE)
-        c.setFont("Helvetica", 8.0)
-        c.drawString(
-            x_texto,
-            altura - 41,
-            "Investigação Particular Profissional  |  Tel: (19) 99025-6320  |  E-mail: charlie.investigacaosp@gmail.com",
+        desenhar_banner_cabecalho(
+            c=c,
+            x=m_esq,
+            y_topo=altura - 14.0,
+            largura_banner=util_w,
+            altura_banner=36.0,
+            titulo="A.I.C - AGÊNCIA DE INVESTIGAÇÃO CHARLIE",
+            subtitulo="Investigação Particular  |  (19) 99025-6320  |  charlie.investigacaosp@gmail.com",
+            cor_fundo=COR_PRIMARIA,
+            cor_borda=COR_PRIMARIA,
+            logo_info=logo_relatorio,
+            texto_direita=prot_txt,
         )
-
-        c.setFillColor(COR_FUNDO_CAB)
-        c.setStrokeColor(COR_BORDA)
-        c.setLineWidth(0.7)
-        c.roundRect(x_prot, altura - 39, w_prot, 16, 3, stroke=1, fill=1)
-        c.setFillColor(COR_PRIMARIA)
-        c.drawString(x_prot + 7, altura - 34, prot_txt)
-
-        c.setStrokeColor(COR_PRIMARIA)
-        c.setLineWidth(1.2)
-        c.line(m_esq, altura - 49, largura - m_dir, altura - 49)
 
         c.setStrokeColor(COR_BORDA)
         c.setLineWidth(0.7)
