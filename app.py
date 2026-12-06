@@ -306,10 +306,11 @@ def parse_valor_moeda(valor_str: str) -> float | None:
         return None
 
 
-def limpar_nome_arquivo(prefixo: str, identificador: str) -> str:
+def limpar_nome_arquivo(prefixo: str, identificador: str, ext: str = "pdf") -> str:
+    ext_limpa = (ext or "pdf").lstrip(".").lower()
     limpo = re.sub(r"[^A-Za-z0-9_-]+", "_", (identificador or "").strip())[:35].strip("_")
     base = limpo if limpo else prefixo
-    return f"{prefixo}_{base}.pdf"
+    return f"{prefixo}_{base}.{ext_limpa}"
 
 
 def _tlv(tag: str, valor: str) -> str:
@@ -770,6 +771,8 @@ def criar_novo_link_cliente(modulo_inicial: str = "Levantamento de Dados") -> di
             "contrato_gerado_em": None,
             "contrato_assinado_arquivo": None,
             "contrato_assinado_em": None,
+            "comprovante_arquivo": None,
+            "comprovante_em": None,
             "relatorio_arquivo": None,
             "relatorio_postado_em": None,
             "relatorio_postado_iso": None,
@@ -1907,7 +1910,10 @@ ADMIN_CLIENTES_BODY = """
           | Aceita: {{ 'Sim' if c.proposta_aceita else 'Não' }}
           | Contrato gerado: {{ 'Sim (dados do formulário apagados)' if c.contrato_gerado else 'Não' }}
           {% if c.contrato_assinado_arquivo %}
-            | Contrato assinado: {{ c.contrato_assinado_arquivo }} ({{ c.contrato_assinado_em }})
+            | PDF assinado: {{ c.contrato_assinado_arquivo }} ({{ c.contrato_assinado_em }})
+          {% endif %}
+          {% if c.comprovante_arquivo %}
+            | Comprovante: {{ c.comprovante_arquivo }} ({{ c.comprovante_em }})
           {% endif %}
           {% if c.relatorio_postado_em %}
             | Relatório postado em: {{ c.relatorio_postado_em }} (Exclui tudo em: {{ c.expira_em }})
@@ -1917,7 +1923,10 @@ ADMIN_CLIENTES_BODY = """
           <a class="btn-ok" href="/c/{{ c.token }}" target="_blank">Proposta</a>
           <a class="btn-sec" href="/admin/contratos?cliente_id={{ c.id }}">Contrato</a>
           {% if c.contrato_assinado_arquivo %}
-            <a class="btn-ok" href="/admin/cliente/{{ c.id }}/contrato-assinado.pdf">Baixar assinado</a>
+            <a class="btn-ok" href="/admin/cliente/{{ c.id }}/contrato-assinado">Baixar PDF assinado</a>
+          {% endif %}
+          {% if c.comprovante_arquivo %}
+            <a class="btn-ok" href="/admin/cliente/{{ c.id }}/comprovante">Baixar comprovante</a>
           {% endif %}
           <a class="btn-prim" href="/admin/cliente/{{ c.id }}/relatorio">Inserir relatório</a>
           <form method="post" action="/admin/cliente/{{ c.id }}/excluir" style="margin:0;">
@@ -2372,17 +2381,17 @@ CLIENTE_CONTRATO_BODY = """
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
       <a class="btn-acao" href="/c/{{ token }}/contrato.pdf">Gerar contrato em PDF</a>
       <a class="btn-acao" href="/c/{{ token }}/pagamento">Pagar</a>
-      <button type="button" class="btn-wpp-aic" onclick="abrirPainelContratoAssinado()">Enviar contrato assinado</button>
+      <button type="button" class="btn-wpp-aic" onclick="abrirPainelContratoAssinado()">Salvar PDF assinado</button>
       <a class="btn-sec" href="/c/{{ token }}/relatorio">Acessar relatório</a>
       <a class="btn-sec" href="/c/{{ token }}">Voltar à proposta</a>
     </div>
 
     <div id="painel_envio_assinado" style="display:{{ 'block' if cliente.contrato_assinado_arquivo else 'none' }};margin-top:16px;padding:14px;border-radius:8px;background:#040d1e;border:1px solid #1e3a5f;">
       <form method="post" action="/c/{{ token }}/contrato-assinado" enctype="multipart/form-data">
-        <label for="arquivo_contrato_assinado">Anexar contrato assinado (PDF)</label>
+        <label for="arquivo_contrato_assinado">Selecionar contrato assinado (PDF)</label>
         <input id="arquivo_contrato_assinado" type="file" name="arquivo_contrato_assinado" accept="application/pdf,.pdf" required style="margin-bottom:10px;" />
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-          <button type="submit" class="btn-acao">Salvar PDF e abrir WhatsApp</button>
+          <button type="submit" class="btn-acao">Salvar PDF assinado e enviar WhatsApp</button>
           <a class="btn-wpp-aic" href="{{ link_wpp_contrato }}" target="_blank" rel="noopener noreferrer">
             Abrir WhatsApp da A.I.C
           </a>
@@ -2390,11 +2399,11 @@ CLIENTE_CONTRATO_BODY = """
       </form>
       {% if cliente.contrato_assinado_arquivo %}
         <div style="margin-top:10px;font-size:12.5px;color:#7dd3fc;">
-          Contrato assinado anexado no sistema: <strong>{{ cliente.contrato_assinado_arquivo }}</strong> ({{ cliente.contrato_assinado_em }}). Lembre-se de anexar o PDF na conversa do WhatsApp.
+          PDF assinado salvo na pasta do cliente: <strong>{{ cliente.contrato_assinado_arquivo }}</strong> ({{ cliente.contrato_assinado_em }}).
         </div>
       {% else %}
         <div style="margin-top:10px;font-size:12px;color:#94a3b8;">
-          Ao clicar em <strong>Salvar PDF e abrir WhatsApp</strong>, o arquivo fica registrado na pasta do caso e o WhatsApp abre com a mensagem pronta para você anexar o PDF.
+          Salva o PDF assinado na pasta do cliente, dispara a mensagem no WhatsApp e libera o download na área do administrador.
         </div>
       {% endif %}
     </div>
@@ -2417,6 +2426,10 @@ CLIENTE_CONTRATO_BODY = """
 """
 
 CLIENTE_PAGAMENTO_BODY = """
+{% if aviso_pagamento %}
+  <div class="alerta-lembrete">{{ aviso_pagamento }}</div>
+{% endif %}
+
 <div class="card">
   <h2>Pagamento — PIX</h2>
   <div class="info-box">
@@ -2433,6 +2446,7 @@ CLIENTE_PAGAMENTO_BODY = """
   </div>
 
   <form method="post" action="/c/{{ token }}/pagamento" style="margin-top:14px;">
+    <input type="hidden" name="acao_pag" value="gerar_pix" />
     <div class="grid-2">
       <div>
         <label for="modalidade_pag">Modalidade de pagamento</label>
@@ -2466,10 +2480,34 @@ CLIENTE_PAGAMENTO_BODY = """
 
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
     <button type="button" class="btn-acao" onclick="copiarCodigoPix()">Copiar código PIX</button>
-    <a class="btn-wpp-aic" href="{{ link_comprovante_wpp }}" target="_blank" rel="noopener noreferrer">Enviar comprovante</a>
+    <button type="button" class="btn-wpp-aic" onclick="abrirPainelComprovante()">Salvar comprovante</button>
     <a class="btn-sec" href="/c/{{ token }}/contrato">Voltar ao contrato</a>
   </div>
   <div id="status_pix_copiado" style="margin-top:10px;font-size:12.5px;color:#7dd3fc;"></div>
+
+  <div id="painel_comprovante" style="display:{{ 'block' if cliente.comprovante_arquivo or aviso_pagamento else 'none' }};margin-top:16px;padding:14px;border-radius:8px;background:#040d1e;border:1px solid #1e3a5f;">
+    <form method="post" action="/c/{{ token }}/comprovante" enctype="multipart/form-data">
+      <input type="hidden" name="modalidade" value="{{ modalidade }}" />
+      <input type="hidden" name="parcelas" value="{{ parcelas }}" />
+      <label for="arquivo_comprovante_file">Selecionar comprovante de pagamento (PDF ou Imagem)</label>
+      <input id="arquivo_comprovante_file" type="file" name="arquivo_comprovante" accept="application/pdf,.pdf,image/*" required style="margin-bottom:10px;" />
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button type="submit" class="btn-acao">Salvar comprovante e enviar WhatsApp</button>
+        <a class="btn-wpp-aic" href="{{ link_comprovante_wpp }}" target="_blank" rel="noopener noreferrer">
+          Abrir WhatsApp da A.I.C
+        </a>
+      </div>
+    </form>
+    {% if cliente.comprovante_arquivo %}
+      <div style="margin-top:10px;font-size:12.5px;color:#7dd3fc;">
+        Comprovante salvo na pasta do cliente: <strong>{{ cliente.comprovante_arquivo }}</strong> ({{ cliente.comprovante_em }}).
+      </div>
+    {% else %}
+      <div style="margin-top:10px;font-size:12px;color:#94a3b8;">
+        Salva o comprovante na pasta do cliente, dispara a mensagem no WhatsApp e libera o download na área do administrador.
+      </div>
+    {% endif %}
+  </div>
 </div>
 
 <script>
@@ -2489,6 +2527,13 @@ CLIENTE_PAGAMENTO_BODY = """
       document.execCommand("copy");
     });
     if (st) st.textContent = "Código PIX copiado.";
+  }
+
+  function abrirPainelComprovante() {
+    const painel = document.getElementById("painel_comprovante");
+    const inp = document.getElementById("arquivo_comprovante_file");
+    if (painel) painel.style.display = "block";
+    if (inp) inp.focus();
   }
 </script>
 """
@@ -2634,18 +2679,54 @@ def admin_excluir_cliente(cliente_id: str):
     return redirect(url_for("admin_clientes", aviso="Dados e pasta do cliente excluídos."))
 
 
+def _resolver_arquivo_cliente(cliente: dict, campo_arquivo: str) -> tuple[str | None, str]:
+    nome_arq = cliente.get(campo_arquivo) or ""
+    pasta_nome = cliente.get("pasta_nome") or ""
+    if not nome_arq or not pasta_nome:
+        return None, "pdf"
+    caminho = os.path.join(PASTA_CLIENTES, pasta_nome, nome_arq)
+    if not os.path.exists(caminho):
+        return None, "pdf"
+    ext = os.path.splitext(nome_arq)[1].lstrip(".").lower() or "pdf"
+    return caminho, ext
+
+
+@app.route("/admin/cliente/<cliente_id>/contrato-assinado", methods=["GET"])
 @app.route("/admin/cliente/<cliente_id>/contrato-assinado.pdf", methods=["GET"])
 @exigir_admin
 def admin_baixar_contrato_assinado(cliente_id: str):
     estado = carregar_e_limpar_estado()
     cliente = estado.get("clientes", {}).get(cliente_id)
-    if not cliente or not cliente.get("contrato_assinado_arquivo"):
-        return "<h3>Contrato assinado não disponível.</h3>", 404
-    caminho_pdf = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], cliente["contrato_assinado_arquivo"])
-    if not os.path.exists(caminho_pdf):
-        return "<h3>Arquivo não encontrado.</h3>", 404
-    nome_arq = limpar_nome_arquivo("Contrato_Assinado_AIC", cliente.get("nome_razao") or "Cliente")
-    return send_file(caminho_pdf, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
+    caminho_pdf, ext = _resolver_arquivo_cliente(cliente or {}, "contrato_assinado_arquivo")
+    if not caminho_pdf:
+        return "<h3>PDF assinado não disponível.</h3>", 404
+    nome_download = limpar_nome_arquivo("Contrato_Assinado_AIC", cliente.get("nome_razao") or "Cliente", ext=ext)
+    return send_file(caminho_pdf, as_attachment=True, download_name=nome_download, mimetype="application/pdf")
+
+
+@app.route("/admin/cliente/<cliente_id>/comprovante", methods=["GET"])
+@app.route("/admin/cliente/<cliente_id>/comprovante.pdf", methods=["GET"])
+@exigir_admin
+def admin_baixar_comprovante(cliente_id: str):
+    estado = carregar_e_limpar_estado()
+    cliente = estado.get("clientes", {}).get(cliente_id)
+    caminho_arq, ext = _resolver_arquivo_cliente(cliente or {}, "comprovante_arquivo")
+    if not caminho_arq:
+        return "<h3>Comprovante não disponível.</h3>", 404
+    mime_map = {
+        "pdf": "application/pdf",
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "webp": "image/webp",
+    }
+    nome_download = limpar_nome_arquivo("Comprovante_AIC", cliente.get("nome_razao") or "Cliente", ext=ext)
+    return send_file(
+        caminho_arq,
+        as_attachment=True,
+        download_name=nome_download,
+        mimetype=mime_map.get(ext, "application/octet-stream"),
+    )
 
 
 @app.route("/admin/cliente/<cliente_id>/relatorio", methods=["GET", "POST"])
@@ -3042,7 +3123,7 @@ def cliente_contrato(token: str):
     nome_cli = cliente.get("nome_razao") or "Cliente"
     arq_ass = cliente.get("contrato_assinado_arquivo") or ""
     if arq_ass:
-        msg_wpp = f"Olá A.I.C, segue o contrato assinado ({arq_ass}) referente a {nome_cli}."
+        msg_wpp = f"Olá A.I.C, salvei o contrato assinado ({arq_ass}) na plataforma referente a {nome_cli}."
     else:
         msg_wpp = f"Olá A.I.C, segue o contrato assinado referente a {nome_cli}."
     link_wpp_contrato = f"{WHATSAPP_AIC_URL}?text={urllib.parse.quote(msg_wpp)}"
@@ -3050,8 +3131,8 @@ def cliente_contrato(token: str):
     aviso_contrato = ""
     if request.args.get("enviado_wpp") == "1":
         aviso_contrato = (
-            f"Arquivo {arq_ass or 'PDF'} salvo no sistema. O WhatsApp da A.I.C foi aberto em nova aba — "
-            "anexe o PDF assinado na conversa e envie."
+            f"PDF assinado ({arq_ass or 'PDF'}) salvo na pasta do cliente e mensagem enviada para o WhatsApp. "
+            "Você já pode baixá-lo na área do administrador para assinar e devolver."
         )
 
     miolo = render_template_string(
@@ -3097,14 +3178,14 @@ def cliente_enviar_contrato_assinado(token: str):
 
     nome_cli = cliente.get("nome_razao") or "Cliente"
     arq_ass = cliente.get("contrato_assinado_arquivo") or nome_limpo
-    msg_wpp = f"Olá A.I.C, segue o contrato assinado ({arq_ass}) referente a {nome_cli}."
+    msg_wpp = f"Olá A.I.C, salvei o contrato assinado ({arq_ass}) na plataforma referente a {nome_cli}."
     url_wpp = f"{WHATSAPP_AIC_URL}?text={urllib.parse.quote(msg_wpp)}"
 
     html_redir = f"""<!doctype html>
 <html lang="pt-BR">
 <head><meta charset="utf-8" /><title>Abrindo WhatsApp...</title></head>
 <body style="background:#030712;color:#e2f1ff;font-family:Arial,sans-serif;padding:24px;">
-  <p>Contrato assinado salvo. Abrindo WhatsApp...</p>
+  <p>PDF assinado salvo na pasta do cliente. Enviando mensagem no WhatsApp...</p>
   <script>
     window.open({json.dumps(url_wpp)}, "_blank", "noopener,noreferrer");
     window.location.replace({json.dumps(url_for("cliente_contrato", token=token, enviado_wpp="1"))});
@@ -3126,26 +3207,11 @@ def cliente_contrato_pdf(token: str):
     return send_file(caminho_pdf, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
 
 
-@app.route("/c/<token>/pagamento", methods=["GET", "POST"])
-def cliente_pagamento(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "<h3>Link inválido ou expirado.</h3>", 404
-
+def _montar_dados_pagamento(cliente: dict, modalidade: str, parcelas: int) -> dict:
     prop = cliente.get("proposta") or {}
     valor_total = float(prop.get("valor_numerico") or 0.0)
     if valor_total <= 0:
         valor_total = float(parse_valor_moeda(str(prop.get("investimento") or "")) or 0.0)
-
-    modalidade = "50_50"
-    parcelas = 2
-
-    if request.method == "POST":
-        modalidade = (request.form.get("modalidade") or "50_50").strip()
-        try:
-            parcelas = max(2, min(12, int(request.form.get("parcelas") or 2)))
-        except ValueError:
-            parcelas = 2
 
     if modalidade == "parcelado":
         valor_parcela = round(valor_total, 2) if valor_total > 0 else 0.0
@@ -3165,27 +3231,124 @@ def cliente_pagamento(token: str):
     )
 
     nome_cli = cliente.get("nome_razao") or "Cliente"
-    msg_comp = (
-        f"Olá A.I.C, segue o comprovante de pagamento PIX referente a {nome_cli}. "
-        f"Plano: {descricao_plano} | Valor: {formatar_brl(valor_parcela)}."
-    )
+    arq_comp = cliente.get("comprovante_arquivo") or ""
+    if arq_comp:
+        msg_comp = (
+            f"Olá A.I.C, salvei o comprovante de pagamento PIX ({arq_comp}) na plataforma referente a {nome_cli}. "
+            f"Plano: {descricao_plano} | Valor: {formatar_brl(valor_parcela)}."
+        )
+    else:
+        msg_comp = (
+            f"Olá A.I.C, segue o comprovante de pagamento PIX referente a {nome_cli}. "
+            f"Plano: {descricao_plano} | Valor: {formatar_brl(valor_parcela)}."
+        )
     link_comprovante_wpp = f"{WHATSAPP_AIC_URL}?text={urllib.parse.quote(msg_comp)}"
+
+    return {
+        "valor_total_fmt": formatar_brl(valor_total),
+        "valor_parcela_fmt": formatar_brl(valor_parcela),
+        "descricao_plano": descricao_plano,
+        "modalidade": modalidade,
+        "parcelas": parcelas,
+        "codigo_pix": codigo_pix,
+        "link_comprovante_wpp": link_comprovante_wpp,
+    }
+
+
+@app.route("/c/<token>/pagamento", methods=["GET", "POST"])
+def cliente_pagamento(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    modalidade = (request.args.get("modalidade") or "50_50").strip()
+    try:
+        parcelas = max(2, min(12, int(request.args.get("parcelas") or 2)))
+    except ValueError:
+        parcelas = 2
+
+    if request.method == "POST":
+        modalidade = (request.form.get("modalidade") or "50_50").strip()
+        try:
+            parcelas = max(2, min(12, int(request.form.get("parcelas") or 2)))
+        except ValueError:
+            parcelas = 2
+
+    if modalidade not in ("50_50", "parcelado"):
+        modalidade = "50_50"
+
+    dados_pag = _montar_dados_pagamento(cliente, modalidade, parcelas)
+    aviso_pagamento = ""
+    if request.args.get("comp_salvo") == "1":
+        arq_comp = cliente.get("comprovante_arquivo") or "arquivo"
+        aviso_pagamento = (
+            f"Comprovante ({arq_comp}) salvo na pasta do cliente e mensagem enviada para o WhatsApp. "
+            "Você já pode baixá-lo na área do administrador."
+        )
 
     miolo = render_template_string(
         CLIENTE_PAGAMENTO_BODY,
         token=token,
         cliente=cliente,
-        valor_total_fmt=formatar_brl(valor_total),
-        valor_parcela_fmt=formatar_brl(valor_parcela),
-        descricao_plano=descricao_plano,
-        modalidade=modalidade,
-        parcelas=parcelas,
         chave_pix=CHAVE_PIX_PAGAMENTO,
         favorecido_pix=RECEBEDOR_PIX_NOME.title(),
-        codigo_pix=codigo_pix,
-        link_comprovante_wpp=link_comprovante_wpp,
+        aviso_pagamento=aviso_pagamento,
+        **dados_pag,
     )
     return render_cliente_shell(cliente, miolo)
+
+
+@app.route("/c/<token>/comprovante", methods=["POST"])
+def cliente_enviar_comprovante(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    modalidade = (request.form.get("modalidade") or "50_50").strip()
+    try:
+        parcelas = max(2, min(12, int(request.form.get("parcelas") or 2)))
+    except ValueError:
+        parcelas = 2
+
+    arq = request.files.get("arquivo_comprovante")
+    if not arq or not arq.filename:
+        return redirect(url_for("cliente_pagamento", token=token, modalidade=modalidade, parcelas=parcelas))
+
+    nome_limpo = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(arq.filename))
+    ext = os.path.splitext(nome_limpo)[1].lower()
+    if not ext:
+        nome_limpo = f"{nome_limpo}.pdf"
+
+    agora = datetime.now()
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        c_real = estado.get("clientes", {}).get(cliente["id"])
+        if c_real:
+            pasta = _garantir_pasta_cliente(c_real)
+            nome_salvo = f"comprovante_{nome_limpo}"
+            arq.save(os.path.join(pasta, nome_salvo))
+            c_real["comprovante_arquivo"] = nome_salvo
+            c_real["comprovante_em"] = agora.strftime("%d/%m/%Y %H:%M")
+            c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+            _salvar_estado_locked(estado)
+            cliente = json.loads(json.dumps(c_real))
+
+    dados_pag = _montar_dados_pagamento(cliente, modalidade, parcelas)
+    url_wpp = dados_pag["link_comprovante_wpp"]
+    url_retorno = url_for("cliente_pagamento", token=token, modalidade=modalidade, parcelas=parcelas, comp_salvo="1")
+
+    html_redir = f"""<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8" /><title>Abrindo WhatsApp...</title></head>
+<body style="background:#030712;color:#e2f1ff;font-family:Arial,sans-serif;padding:24px;">
+  <p>Comprovante salvo na pasta do cliente. Enviando mensagem no WhatsApp...</p>
+  <script>
+    window.open({json.dumps(url_wpp)}, "_blank", "noopener,noreferrer");
+    window.location.replace({json.dumps(url_retorno)});
+  </script>
+</body>
+</html>"""
+    return html_redir
 
 
 @app.route("/c/<token>/relatorio", methods=["GET"])
