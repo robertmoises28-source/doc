@@ -57,7 +57,6 @@ BASE_LON = -47.6552268
 ORIGEM_ORCAMENTO_LABEL = "Piracicaba - SP"
 PRAZO_PADRAO_CASO = "20 dias corridos"
 
-# Parâmetros alinhados à calculadora de referência
 CONSUMO_VEICULO_KM_L = Decimal("9.1")
 PRECO_COMBUSTIVEL_PADRAO = Decimal("6.09")
 VALOR_HORA_SP = Decimal("100.00")
@@ -82,6 +81,7 @@ CHAVE_SESSAO = os.environ.get("AIC_SECRET_KEY", secrets.token_hex(32)).encode("u
 NOME_COOKIE_ADMIN = "aic_admin_sessao"
 
 ESTADO_LOCK = threading.Lock()
+CACHE_ROTAS: dict[str, dict] = {}
 
 MODULOS_SEM_CAMPO = {
     "Levantamento de Dados",
@@ -174,6 +174,7 @@ PASSAGENS_REFERENCIA_SP = {
 }
 
 PRACAS_PEDAGIO_SP = [
+    ("Charqueada / Águas de São Pedro (SP-308 / SP-304)", -22.5485, -47.7680, Decimal("7.40")),
     ("Saltinho (SP-308)", -22.8458, -47.6244, Decimal("11.40")),
     ("Capivari (SP-308)", -22.9765, -47.5236, Decimal("11.40")),
     ("Santa Bárbara d'Oeste (SP-304)", -22.7539, -47.4142, Decimal("11.80")),
@@ -492,6 +493,34 @@ def buscar_passagem_referencia(cidade: str, uf: str) -> tuple[Decimal, str]:
     return PASSAGENS_REFERENCIA_SP.get(uf_limpa, Decimal("1350.00")), f"Tabela de referência SP->{uf_limpa}"
 
 
+def _consultar_pedagios_web(cidade: str, uf: str) -> tuple[Decimal | None, str]:
+    if not (HAS_REQUESTS and requests):
+        return None, ""
+    try:
+        q = f"valor pedagio Piracicaba para {cidade} {uf} reais"
+        resp = requests.get(
+            "https://duckduckgo.com/html/",
+            params={"q": q},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=6,
+        )
+        if resp.status_code == 200:
+            vals = re.findall(r"R\$\s*(\d{1,3}[,\.]\d{2})", resp.text)
+            validos = []
+            for v in vals:
+                try:
+                    n = Decimal(v.replace(".", "").replace(",", "."))
+                    if Decimal("4.00") <= n <= Decimal("180.00"):
+                        validos.append(n)
+                except Exception:
+                    continue
+            if validos:
+                return _arredondar_centavos(validos[0]), "Pesquisa Web Pedágios"
+    except Exception:
+        pass
+    return None, ""
+
+
 def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
     cidade_limpa = (cidade or "").strip()
     uf_limpa = normalizar_uf(uf)
@@ -520,35 +549,51 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
             "fonte_rota": "Base local Piracicaba",
         }
 
+    chave_cache = f"{cidade_norm}|{uf_limpa}|{normalizar_texto(bairro_limpo)}"
+    if chave_cache in CACHE_ROTAS:
+        return CACHE_ROTAS[chave_cache]
+
     if cidade_norm == "piracicaba" and bairro_limpo:
-        destino_query = f"{bairro_limpo}, Piracicaba, {uf_limpa}, Brasil"
+        queries_geo = [f"{bairro_limpo}, Piracicaba, {uf_limpa}, Brasil"]
     else:
-        destino_query = f"{cidade_limpa}, {uf_limpa}, Brasil"
+        queries_geo = [
+            f"Centro, {cidade_limpa}, {uf_limpa}, Brasil",
+            f"{cidade_limpa}, {uf_limpa}, Brasil",
+        ]
 
     km_ida = Decimal("0.0")
     rota_coords: list[list[float]] = []
     fonte_rota = "Estimativa local"
 
     if HAS_REQUESTS and requests:
-        try:
-            r_geo = requests.get(
-                "https://nominatim.openstreetmap.org/search",
-                params={"q": destino_query, "format": "json", "limit": 1},
-                headers={"User-Agent": "Mozilla/5.0 AIC_Calculadora_Web/1.3"},
-                timeout=8,
-            )
-            dados_geo = r_geo.json()
-            if dados_geo:
-                dest_lat = float(dados_geo[0]["lat"])
-                dest_lon = float(dados_geo[0]["lon"])
+        dest_lat = None
+        dest_lon = None
+        for q_geo in queries_geo:
+            try:
+                r_geo = requests.get(
+                    "https://nominatim.openstreetmap.org/search",
+                    params={"q": q_geo, "format": "json", "limit": 1, "countrycodes": "br"},
+                    headers={"User-Agent": "Mozilla/5.0 AIC_Calculadora_Web/1.4"},
+                    timeout=8,
+                )
+                dados_geo = r_geo.json()
+                if dados_geo:
+                    dest_lat = float(dados_geo[0]["lat"])
+                    dest_lon = float(dados_geo[0]["lon"])
+                    break
+            except Exception:
+                continue
+
+        if dest_lat is not None and dest_lon is not None:
+            try:
                 osrm_url = (
-                    f"http://router.project-osrm.org/route/v1/driving/"
+                    f"https://router.project-osrm.org/route/v1/driving/"
                     f"{BASE_LON},{BASE_LAT};{dest_lon},{dest_lat}"
                     f"?overview=full&geometries=geojson"
                 )
                 r_rota = requests.get(
                     osrm_url,
-                    headers={"User-Agent": "Mozilla/5.0 AIC_Calculadora_Web/1.3"},
+                    headers={"User-Agent": "Mozilla/5.0 AIC_Calculadora_Web/1.4"},
                     timeout=8,
                 )
                 dados_rota = r_rota.json()
@@ -556,16 +601,16 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
                     rota = dados_rota["routes"][0]
                     km_ida = Decimal(str(round(float(rota["distance"]) / 1000.0, 1)))
                     coords_lon_lat = rota.get("geometry", {}).get("coordinates", [])
-                    rota_coords = [[c[1], c[0]] for c in coords_lon_lat[::3]]
+                    rota_coords = [[c[1], c[0]] for c in coords_lon_lat[::2]]
                     fonte_rota = "OpenStreetMap / OSRM"
-        except Exception:
-            pass
+            except Exception:
+                pass
 
     pracas_detectadas: list[str] = []
-    if cidade_norm != "piracicaba" and km_ida > Decimal("15.0") and rota_coords:
+    if cidade_norm != "piracicaba" and km_ida > Decimal("12.0") and rota_coords:
         for nome_praca, plat, plon, tarifa in PRACAS_PEDAGIO_SP:
             menor_dist = min(distancia_km(plat, plon, rlat, rlon) for rlat, rlon in rota_coords)
-            if menor_dist <= 8.5:
+            if menor_dist <= 9.0:
                 pracas_detectadas.append(f"{nome_praca} (R$ {tarifa:.2f})")
 
     if pracas_detectadas:
@@ -573,16 +618,27 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
         qtd_pedagios = len(tarifas)
         valor_pedagio_un = _arredondar_centavos(sum(tarifas, Decimal("0.00")) / Decimal(str(qtd_pedagios)))
         pedagio_ida_volta = _arredondar_centavos(sum(tarifas, Decimal("0.00")) * Decimal("2.00"))
-    elif cidade_norm != "piracicaba" and km_ida > Decimal("15.0"):
-        qtd_pedagios = max(1, int(km_ida // Decimal("65.0")))
-        valor_pedagio_un = Decimal("13.50")
-        pedagio_ida_volta = _arredondar_centavos(Decimal(str(qtd_pedagios)) * valor_pedagio_un * Decimal("2.00"))
+    elif cidade_norm != "piracicaba" and km_ida > Decimal("12.0"):
+        ped_web, fonte_ped = _consultar_pedagios_web(cidade_limpa, uf_limpa)
+        if ped_web is not None:
+            qtd_pedagios = 1
+            valor_pedagio_un = ped_web
+            pedagio_ida_volta = _arredondar_centavos(ped_web * Decimal("2.00"))
+            pracas_detectadas.append(f"{fonte_ped} (R$ {ped_web:.2f} cada sentido)")
+        elif km_ida >= Decimal("35.0"):
+            qtd_pedagios = max(1, int(km_ida // Decimal("65.0")))
+            valor_pedagio_un = Decimal("13.50")
+            pedagio_ida_volta = _arredondar_centavos(Decimal(str(qtd_pedagios)) * valor_pedagio_un * Decimal("2.00"))
+        else:
+            qtd_pedagios = 0
+            valor_pedagio_un = Decimal("0.00")
+            pedagio_ida_volta = Decimal("0.00")
     else:
         qtd_pedagios = 0
         valor_pedagio_un = Decimal("0.00")
         pedagio_ida_volta = Decimal("0.00")
 
-    return {
+    res = {
         "km_ida": km_ida,
         "qtd_pedagios": qtd_pedagios,
         "valor_pedagio_un": valor_pedagio_un,
@@ -591,10 +647,13 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
         "pracas": pracas_detectadas,
         "fonte_rota": fonte_rota,
     }
+    if km_ida > Decimal("0.0"):
+        CACHE_ROTAS[chave_cache] = res
+    return res
 
 
 def calcular_detalhado_admin(
-    cidade: str = "Charqueada",
+    cidade: str = "Piracicaba",
     uf: str = "SP",
     bairro: str = "",
     prazo_raw: str = "20 dias corridos",
@@ -675,7 +734,7 @@ def calcular_detalhado_admin(
     passagem_auto, _ = buscar_passagem_referencia(cidade_limpa, uf_limpa)
 
     fora_de_sp = bool(uf_limpa) and uf_limpa != "SP"
-    dias = max(1, int(dias_campo or 5))
+    dias = max(1, int(dias_campo or 7))
     dias_dec = Decimal(str(dias))
 
     h_dia = _dec(horas_dia) if horas_dia is not None else HORAS_POR_DIA_CAMPO
@@ -711,13 +770,13 @@ def calcular_detalhado_admin(
         custo_pedagios = _arredondar_centavos(pedagio_iv)
         diarias_hotel_qtd = dias
         custo_hospedagem = _arredondar_centavos(Decimal(str(diarias_hotel_qtd)) * diaria_hotel_val)
-        modo_viagem = f"Permanência na cidade por {dias} dia(s) (>100 km: hotel R$ 160/dia, sem ida/volta diária)"
+        modo_viagem = f"Permanência na cidade por {dias} dia(s) (>100 km: hotel R$ 160/dia, 1x ida e volta)"
     else:
         dist_total_km = (dist_ida * Decimal("2.0")) * dias_dec
         custo_pedagios = _arredondar_centavos(pedagio_iv * dias_dec)
         diarias_hotel_qtd = 0
         custo_hospedagem = Decimal("0.00")
-        modo_viagem = f"Deslocamento diário ({dias}x ida e volta)"
+        modo_viagem = f"Deslocamento diário ({dias}x ida e volta — ≤ 100 km)"
 
     if distancia_indefinida:
         litros_estimados = Decimal("0.00")
@@ -791,7 +850,7 @@ def calcular_detalhado_admin(
         "investimento_fmt": formatar_brl(total_comercial),
         "pagamento_fmt": f"50% na contratação ({formatar_brl(sinal_50)}) + 50% na entrega do relatório ({formatar_brl(restante_50)})",
         "pracas": rota.get("pracas") or [],
-        "fonte_rota": rota.get("fonte_rota") or "Padrão",
+        "fonte_rota": rota.get("fonte_rota") or "Internet (OSRM)",
     }
 
 
@@ -842,6 +901,8 @@ def calcular_orcamento_oculto(
         "dias_prazo": det["dias_prazo"],
         "horas_liberacao": det["dias_prazo"] * 24,
         "dias_campo": det["dias_campo"],
+        "distancia_ida_km": float(det["distancia_ida_km"]),
+        "pedagio_ida_volta": float(det["pedagio_ida_volta"]),
         "valor_numerico": float(det["total_comercial"]),
         "investimento": det["investimento_fmt"],
         "sinal_50": float(det["sinal_50"]),
@@ -934,6 +995,7 @@ def criar_novo_link_cliente(modulo_inicial: str = "Levantamento de Dados") -> di
             "criado_em_iso": agora.isoformat(),
             "ultima_atualizacao": agora.strftime("%d/%m/%Y %H:%M"),
             "proposta": None,
+            "definido_pelo_admin": False,
             "proposta_aceita": False,
             "proposta_aceita_em": None,
             "formulario_dados": None,
@@ -2040,7 +2102,7 @@ ADMIN_CALCULADORA_BODY = """
 
 <form method="post" action="/admin/calculadora">
   <div class="card">
-    <h3>1. Parâmetros do Caso e Destino (Visível e Editável — Oculto ao Cliente)</h3>
+    <h3>1. Destino e Parâmetros do Caso (Consulta Automática via Internet)</h3>
     <div class="grid-4">
       <div>
         <label for="calc_cliente_id">Vincular a Cliente (opcional)</label>
@@ -2062,7 +2124,7 @@ ADMIN_CALCULADORA_BODY = """
         </select>
       </div>
       <div>
-        <label for="calc_cidade">Cidade do Caso</label>
+        <label for="calc_cidade">Cidade onde será feito</label>
         <input id="calc_cidade" type="text" name="cidade" value="{{ form_calc.cidade }}" required />
       </div>
       <div>
@@ -2085,47 +2147,6 @@ ADMIN_CALCULADORA_BODY = """
         <input id="calc_dias_campo" type="number" min="1" max="120" name="dias_campo" value="{{ form_calc.dias_campo }}" />
       </div>
       <div>
-        <label for="calc_horas_dia">Horas por Diária</label>
-        <input id="calc_horas_dia" type="text" name="horas_dia" value="{{ form_calc.horas_dia }}" />
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3>2. Deslocamento, Combustível (9.1 km/L), Pedágios, Hotel (> 100 km) e Aéreo (Fora de SP)</h3>
-    <div class="grid-4">
-      <div>
-        <label for="calc_km_ida">Distância de Ida (km)</label>
-        <input id="calc_km_ida" type="text" name="distancia_ida_km" value="{{ form_calc.distancia_ida_km }}" />
-      </div>
-      <div>
-        <label for="calc_consumo">Consumo do Veículo (km/L)</label>
-        <input id="calc_consumo" type="text" name="consumo_km_l" value="{{ form_calc.consumo_km_l }}" />
-      </div>
-      <div>
-        <label for="calc_preco_comb">Preço Combustível (R$/L)</label>
-        <input id="calc_preco_comb" type="text" name="preco_combustivel" value="{{ form_calc.preco_combustivel }}" />
-      </div>
-      <div>
-        <label for="calc_pedagios">Pedágios Ida + Volta (R$)</label>
-        <input id="calc_pedagios" type="text" name="pedagio_ida_volta" value="{{ form_calc.pedagio_ida_volta }}" />
-      </div>
-    </div>
-
-    <div class="grid-4" style="margin-top:12px;">
-      <div>
-        <label for="calc_diaria_hotel">Diária Hotel (> 100 km) (R$)</label>
-        <input id="calc_diaria_hotel" type="text" name="valor_diaria_hotel" value="{{ form_calc.valor_diaria_hotel }}" />
-      </div>
-      <div>
-        <label for="calc_aereo">Passagem Aérea Fora de SP (R$)</label>
-        <input id="calc_aereo" type="text" name="passagem_aerea" value="{{ form_calc.passagem_aerea }}" />
-      </div>
-      <div>
-        <label for="calc_hora">Valor Hora Técnica (R$/h)</label>
-        <input id="calc_hora" type="text" name="valor_hora" value="{{ form_calc.valor_hora }}" />
-      </div>
-      <div>
         <label for="calc_arred">Arredondamento Comercial</label>
         <select id="calc_arred" name="modo_arredondamento">
           <option value="dezena" {{ 'selected' if form_calc.modo_arredondamento == 'dezena' else '' }}>Dezena (R$ 10)</option>
@@ -2135,33 +2156,26 @@ ADMIN_CALCULADORA_BODY = """
       </div>
     </div>
 
-    <div class="grid-2" style="margin-top:12px;">
-      <div>
-        <label for="calc_peric">Periculosidade / Dia (R$)</label>
-        <input id="calc_peric" type="text" name="periculosidade_dia" value="{{ form_calc.periculosidade_dia }}" />
-      </div>
-      <div>
-        <label for="calc_almoco">Alimentação / Dia (R$)</label>
-        <input id="calc_almoco" type="text" name="almoco_dia" value="{{ form_calc.almoco_dia }}" />
-      </div>
-    </div>
-
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
-      <button type="submit" name="acao" value="calcular" class="btn-prim">Calcular e Atualizar Planilha</button>
-      <button type="submit" name="acao" value="aplicar_cliente" class="btn-ok">Calcular e Salvar na Proposta do Cliente</button>
+      <button type="submit" name="acao" value="calcular" class="btn-prim">Calcular via Internet</button>
+      <button type="submit" name="acao" value="aplicar_cliente" class="btn-ok">Calcular via Internet e Salvar na Proposta do Cliente</button>
     </div>
   </div>
 </form>
 
 <div class="card">
-  <h3>3. Memória de Cálculo Detalhada (Apenas Admin — Oculta ao Cliente)</h3>
+  <h3>2. Memória de Cálculo Automática (Internet + Regras Operacionais)</h3>
   <div class="resumo-linha">
-    <span>Destino / Regra UF:</span>
-    <strong>{{ det.local }} ({{ 'Fora de SP — R$ 200,00/h + Aéreo' if det.fora_de_sp else 'Estado de SP' }})</strong>
+    <span>Destino / Fonte da Rota:</span>
+    <strong>{{ det.local }} ({{ det.fonte_rota }})</strong>
   </div>
   <div class="resumo-linha">
-    <span>Logística de Deslocamento:</span>
-    <strong>{{ det.modo_viagem }}</strong>
+    <span>Distância de Ida (Base Piracicaba → {{ det.cidade }}):</span>
+    <strong>{{ det.distancia_ida_km }} km ({{ 'Acima de 100 km — Hotel' if det.precisa_hotel else 'Até 100 km — Ida e volta diária' }})</strong>
+  </div>
+  <div class="resumo-linha">
+    <span>Logística nos {{ det.dias_campo }} dia(s):</span>
+    <strong>{{ det.modo_viagem }} — Total {{ det.distancia_total_km }} km rodados</strong>
   </div>
   <div class="resumo-linha">
     <span>Diárias Técnicas ({{ det.dias_campo }}d x {{ formatar_brl(det.valor_diaria_tecnica) }}/dia | {{ det.horas_totais }}h @ {{ formatar_brl(det.valor_hora_aplicado) }}/h):</span>
@@ -2172,11 +2186,11 @@ ADMIN_CALCULADORA_BODY = """
     <strong>{{ formatar_brl(det.custo_periculosidade) }}</strong>
   </div>
   <div class="resumo-linha">
-    <span>Combustível (Total {{ det.distancia_total_km }} km | {{ det.litros_estimados }} L @ {{ det.consumo_km_l }} km/L | {{ formatar_brl(det.preco_combustivel) }}/L):</span>
+    <span>Combustível ({{ det.distancia_total_km }} km | {{ det.litros_estimados }} L @ {{ det.consumo_km_l }} km/L | {{ formatar_brl(det.preco_combustivel) }}/L):</span>
     <strong>{{ formatar_brl(det.custo_combustivel) }}</strong>
   </div>
   <div class="resumo-linha">
-    <span>Pedágios (Base I+V {{ formatar_brl(det.pedagio_ida_volta) }}):</span>
+    <span>Pedágios (Base I+V {{ formatar_brl(det.pedagio_ida_volta) }} x {{ 1 if det.precisa_hotel else det.dias_campo }}):</span>
     <strong>{{ formatar_brl(det.custo_pedagios) }}</strong>
   </div>
   <div class="resumo-linha">
@@ -2201,7 +2215,7 @@ ADMIN_CALCULADORA_BODY = """
   </div>
   {% if det.pracas %}
     <div style="margin-top:10px;font-size:12px;color:#94a3b8;">
-      Praças estimadas na rota ({{ det.fonte_rota }}): {{ det.pracas | join(', ') }}
+      Pedágios identificados na rota: {{ det.pracas | join(', ') }}
     </div>
   {% endif %}
 </div>
@@ -3036,22 +3050,12 @@ def admin_calculadora():
 
     form_calc = {
         "modulo": "Investigação Social",
-        "cidade": "Charqueada",
+        "cidade": "Piracicaba",
         "uf": "SP",
         "bairro": "",
         "prazo": "20 dias corridos",
         "dias_campo": "7",
-        "horas_dia": str(HORAS_POR_DIA_CAMPO),
-        "distancia_ida_km": "28.2",
-        "consumo_km_l": str(CONSUMO_VEICULO_KM_L),
-        "preco_combustivel": str(PRECO_COMBUSTIVEL_PADRAO),
-        "pedagio_ida_volta": "14.80",
-        "valor_diaria_hotel": str(VALOR_DIARIA_HOTEL),
-        "passagem_aerea": "0.00",
         "modo_arredondamento": "dezena",
-        "valor_hora": str(VALOR_HORA_SP),
-        "periculosidade_dia": str(PERICULOSIDADE_OUTRA_CIDADE_DIA),
-        "almoco_dia": str(ALMOCO_DIA),
     }
 
     if cliente_id_sel and cliente_id_sel in estado.get("clientes", {}):
@@ -3063,11 +3067,10 @@ def admin_calculadora():
         form_calc["bairro"] = prop_pre.get("bairro") or ""
         form_calc["prazo"] = prop_pre.get("prazo_dias") or "20 dias corridos"
         form_calc["dias_campo"] = str(prop_pre.get("dias_campo") or 7)
-        form_calc["periculosidade_dia"] = str(periculosidade_por_cidade(form_calc["cidade"]))
-        form_calc["valor_hora"] = str(VALOR_HORA_FORA_SP if normalizar_uf(form_calc["uf"]) != "SP" else VALOR_HORA_SP)
 
     if request.method == "POST":
         f = request.form
+        acao = (f.get("acao") or "calcular").strip()
         cliente_id_sel = (f.get("cliente_id") or "").strip()
         modulo = (f.get("modulo") or "Investigação Social").strip()
         cidade = (f.get("cidade") or "Piracicaba").strip()
@@ -3077,17 +3080,6 @@ def admin_calculadora():
         dias_campo = max(1, int(parse_valor_moeda(f.get("dias_campo") or "7") or 7))
         modo_arred = (f.get("modo_arredondamento") or "dezena").strip()
 
-        horas_dia_dec = _dec(parse_valor_moeda(f.get("horas_dia") or "")) if f.get("horas_dia") else None
-        dist_ida_dec = _dec(parse_valor_moeda(f.get("distancia_ida_km") or "")) if f.get("distancia_ida_km") else None
-        consumo_dec = _dec(parse_valor_moeda(f.get("consumo_km_l") or "")) if f.get("consumo_km_l") else CONSUMO_VEICULO_KM_L
-        preco_comb_dec = _dec(parse_valor_moeda(f.get("preco_combustivel") or "")) if f.get("preco_combustivel") else None
-        pedagio_dec = _dec(parse_valor_moeda(f.get("pedagio_ida_volta") or "")) if f.get("pedagio_ida_volta") else None
-        hotel_dec = _dec(parse_valor_moeda(f.get("valor_diaria_hotel") or "")) if f.get("valor_diaria_hotel") else VALOR_DIARIA_HOTEL
-        aereo_dec = _dec(parse_valor_moeda(f.get("passagem_aerea") or "")) if f.get("passagem_aerea") else None
-        hora_dec = _dec(parse_valor_moeda(f.get("valor_hora") or "")) if f.get("valor_hora") else None
-        peric_dec = _dec(parse_valor_moeda(f.get("periculosidade_dia") or "")) if f.get("periculosidade_dia") else None
-        almoco_dec = _dec(parse_valor_moeda(f.get("almoco_dia") or "")) if f.get("almoco_dia") else ALMOCO_DIA
-
         det = calcular_detalhado_admin(
             cidade=cidade,
             uf=uf,
@@ -3095,18 +3087,7 @@ def admin_calculadora():
             prazo_raw=prazo,
             modulo=modulo,
             dias_campo=dias_campo,
-            horas_dia=horas_dia_dec,
-            distancia_ida_km=dist_ida_dec,
-            consumo_km_l=consumo_dec,
-            preco_combustivel=preco_comb_dec,
-            pedagio_ida_volta=pedagio_dec,
-            passagem_aerea=aereo_dec,
-            valor_diaria_hotel=hotel_dec,
-            valor_hora_custom=hora_dec,
-            periculosidade_dia_custom=peric_dec,
-            almoco_dia_custom=almoco_dec,
             modo_arredondamento=modo_arred,
-            usou_valores_padrao=False,
         )
 
         form_calc = {
@@ -3116,20 +3097,10 @@ def admin_calculadora():
             "bairro": det["bairro"],
             "prazo": det["prazo_dias"],
             "dias_campo": str(det["dias_campo"]),
-            "horas_dia": str(det["horas_dia"]),
-            "distancia_ida_km": str(det["distancia_ida_km"]),
-            "consumo_km_l": str(det["consumo_km_l"]),
-            "preco_combustivel": str(det["preco_combustivel"]),
-            "pedagio_ida_volta": str(det["pedagio_ida_volta"]),
-            "valor_diaria_hotel": str(det["valor_diaria_hotel"]),
-            "passagem_aerea": str(det["custo_passagem_aerea"]),
             "modo_arredondamento": modo_arred,
-            "valor_hora": str(det["valor_hora_aplicado"]),
-            "periculosidade_dia": str(det["periculosidade_dia"]),
-            "almoco_dia": str(det["almoco_dia"]),
         }
 
-        if f.get("acao") == "aplicar_cliente" and cliente_id_sel:
+        if acao == "aplicar_cliente" and cliente_id_sel:
             agora = agora_br()
             with ESTADO_LOCK:
                 est_real = _carregar_estado_locked()
@@ -3137,6 +3108,7 @@ def admin_calculadora():
                 if c_real:
                     nome_cli = c_real.get("nome_razao") or "Cliente"
                     c_real["modulo"] = det["modulo"]
+                    c_real["definido_pelo_admin"] = True
                     c_real["proposta"] = {
                         "cliente": nome_cli,
                         "modulo": det["modulo"],
@@ -3150,6 +3122,8 @@ def admin_calculadora():
                         "dias_prazo": det["dias_prazo"],
                         "horas_liberacao": det["dias_prazo"] * 24,
                         "dias_campo": det["dias_campo"],
+                        "distancia_ida_km": float(det["distancia_ida_km"]),
+                        "pedagio_ida_volta": float(det["pedagio_ida_volta"]),
                         "valor_numerico": float(det["total_comercial"]),
                         "investimento": det["investimento_fmt"],
                         "sinal_50": float(det["sinal_50"]),
@@ -3166,9 +3140,13 @@ def admin_calculadora():
                     }
                     c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
                     _salvar_estado_locked(est_real)
-                    aviso = f"Orçamento ({det['investimento_fmt']}) salvo na proposta de {nome_cli}. A planilha detalhada continua oculta ao cliente."
+                    aviso = f"Orçamento ({det['investimento_fmt']}) calculado via internet e salvo na proposta de {nome_cli}."
         else:
-            aviso = f"Cálculo atualizado: Total Comercial {det['investimento_fmt']} (Bruto: {formatar_brl(det['total_bruto'])})."
+            aviso = (
+                f"Rota consultada via {det['fonte_rota']}: {det['distancia_ida_km']} km ida "
+                f"({det['distancia_total_km']} km total nos {det['dias_campo']} dias) | "
+                f"Pedágio total: {formatar_brl(det['custo_pedagios'])} | Total Comercial: {det['investimento_fmt']}."
+            )
     else:
         det = calcular_detalhado_admin(
             cidade=form_calc["cidade"],
@@ -3177,18 +3155,7 @@ def admin_calculadora():
             prazo_raw=form_calc["prazo"],
             modulo=form_calc["modulo"],
             dias_campo=int(form_calc["dias_campo"]),
-            horas_dia=_dec(form_calc["horas_dia"]),
-            distancia_ida_km=_dec(form_calc["distancia_ida_km"]),
-            consumo_km_l=_dec(form_calc["consumo_km_l"]),
-            preco_combustivel=_dec(form_calc["preco_combustivel"]),
-            pedagio_ida_volta=_dec(form_calc["pedagio_ida_volta"]),
-            passagem_aerea=_dec(form_calc["passagem_aerea"]),
-            valor_diaria_hotel=_dec(form_calc["valor_diaria_hotel"]),
-            valor_hora_custom=_dec(form_calc["valor_hora"]),
-            periculosidade_dia_custom=_dec(form_calc["periculosidade_dia"]),
-            almoco_dia_custom=_dec(form_calc["almoco_dia"]),
             modo_arredondamento=form_calc["modo_arredondamento"],
-            usou_valores_padrao=False,
         )
 
     corpo = render_template_string(
@@ -3557,24 +3524,30 @@ def cliente_calcular_proposta(token: str):
         bairro = (f.get("bairro") or "").strip()
         prazo = (f.get("prazo") or "").strip()
 
-    prop = calcular_orcamento_oculto(
-        nome_razao=nome_razao,
-        cidade=cidade,
-        bairro=bairro,
-        prazo_raw=prazo,
-        modulo=modulo,
-        uf=estado_uf,
-    )
     agora = agora_br()
     with ESTADO_LOCK:
         estado = _carregar_estado_locked()
         c_real = estado.get("clientes", {}).get(cliente["id"])
         if c_real:
-            c_real["nome_razao"] = nome_razao
-            c_real["modulo"] = prop["modulo"]
-            c_real["proposta"] = prop
-            c_real["pasta_nome"] = slug_pasta_cliente(nome_razao, c_real["id"])
+            if nome_razao:
+                c_real["nome_razao"] = nome_razao
+                c_real["pasta_nome"] = slug_pasta_cliente(nome_razao, c_real["id"])
             _garantir_pasta_cliente(c_real)
+
+            if c_real.get("definido_pelo_admin") and c_real.get("proposta"):
+                c_real["proposta"]["cliente"] = nome_razao or c_real["proposta"].get("cliente", "")
+            else:
+                prop = calcular_orcamento_oculto(
+                    nome_razao=nome_razao,
+                    cidade=cidade,
+                    bairro=bairro,
+                    prazo_raw=prazo,
+                    modulo=modulo,
+                    uf=estado_uf,
+                )
+                c_real["modulo"] = prop["modulo"]
+                c_real["proposta"] = prop
+
             c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
             _salvar_estado_locked(estado)
 
