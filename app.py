@@ -2137,7 +2137,20 @@ CLIENTE_BASE = """<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>A.I.C — Área do Cliente</title>
+  <title>Acesse a área do cliente da A.I.C Agência de Investigação Charlie</title>
+  <meta name="description" content="Acesse a área do cliente da A.I.C Agência de Investigação Charlie" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="A.I.C Agência de Investigação Charlie" />
+  <meta property="og:title" content="Acesse a área do cliente da A.I.C Agência de Investigação Charlie" />
+  <meta property="og:description" content="Acesse a área do cliente da A.I.C Agência de Investigação Charlie" />
+  <meta property="og:image" content="{{ og_image_url }}" />
+  <meta property="og:image:secure_url" content="{{ og_image_url }}" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:url" content="{{ og_page_url }}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Acesse a área do cliente da A.I.C Agência de Investigação Charlie" />
+  <meta name="twitter:description" content="Acesse a área do cliente da A.I.C Agência de Investigação Charlie" />
+  <meta name="twitter:image" content="{{ og_image_url }}" />
   <style>
     * { box-sizing: border-box; }
     body {
@@ -2597,11 +2610,15 @@ CLIENTE_RELATORIO_BODY = """
 
 
 def render_cliente_shell(cliente: dict, miolo: str):
+    og_image_url = url_for("servir_logo_aic", _external=True)
+    og_page_url = url_for("cliente_proposta", token=cliente["token"], _external=True)
     return render_template_string(
         CLIENTE_BASE,
         token=cliente["token"],
         data_atual=agora_br().strftime("%d/%m/%Y %H:%M"),
         whatsapp_aic_url=WHATSAPP_AIC_URL,
+        og_image_url=og_image_url,
+        og_page_url=og_page_url,
         miolo=miolo,
     )
 
