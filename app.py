@@ -1,3 +1,4 @@
+from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import hmac
 import io
@@ -55,6 +56,18 @@ BASE_LAT = -22.6940472
 BASE_LON = -47.6552268
 ORIGEM_ORCAMENTO_LABEL = "Piracicaba - SP"
 PRAZO_PADRAO_CASO = "20 dias corridos"
+
+# Parâmetros nacionais de cálculo (consumo fixado em 8.1 km/L e hora fora de SP em R$ 200,00)
+CONSUMO_VEICULO_KM_L = Decimal("8.1")
+PRECO_COMBUSTIVEL_PADRAO = Decimal("6.47")
+VALOR_HORA_SP = Decimal("100.00")
+VALOR_HORA_FORA_SP = Decimal("200.00")
+HORAS_POR_DIA_CAMPO = Decimal("8.0")
+GATILHO_DISTANCIA_HOTEL_KM = Decimal("100.0")
+VALOR_DIARIA_HOTEL = Decimal("220.00")
+PERICULOSIDADE_PIRACICABA_DIA = Decimal("50.00")
+PERICULOSIDADE_OUTRA_CIDADE_DIA = Decimal("100.00")
+ALMOCO_DIA = Decimal("45.00")
 
 TELEFONE_CONTATO_DIGITOS = "19990256320"
 WHATSAPP_AIC_URL = f"https://wa.me/55{TELEFONE_CONTATO_DIGITOS}"
@@ -149,37 +162,67 @@ TEXTO_METODOLOGIA_PADRAO = (
 )
 
 PASSAGENS_REFERENCIA_SP = {
-    "AC": 2450.00, "AL": 1650.00, "AP": 2300.00, "AM": 2200.00, "BA": 1250.00,
-    "CE": 1550.00, "DF": 780.00, "ES": 820.00, "GO": 790.00, "MA": 1750.00,
-    "MT": 1150.00, "MS": 920.00, "MG": 680.00, "PA": 1850.00, "PB": 1620.00,
-    "PR": 560.00, "PE": 1520.00, "PI": 1700.00, "RJ": 540.00, "RN": 1650.00,
-    "RS": 790.00, "RO": 2100.00, "RR": 2650.00, "SC": 620.00, "SE": 1580.00,
-    "TO": 1480.00,
+    "AC": Decimal("2450.00"), "AL": Decimal("1650.00"), "AP": Decimal("2300.00"),
+    "AM": Decimal("2200.00"), "BA": Decimal("1250.00"), "CE": Decimal("1550.00"),
+    "DF": Decimal("780.00"), "ES": Decimal("820.00"), "GO": Decimal("790.00"),
+    "MA": Decimal("1750.00"), "MT": Decimal("1150.00"), "MS": Decimal("920.00"),
+    "MG": Decimal("680.00"), "PA": Decimal("1850.00"), "PB": Decimal("1620.00"),
+    "PR": Decimal("560.00"), "PE": Decimal("1520.00"), "PI": Decimal("1700.00"),
+    "RJ": Decimal("540.00"), "RN": Decimal("1650.00"), "RS": Decimal("790.00"),
+    "RO": Decimal("2100.00"), "RR": Decimal("2650.00"), "SC": Decimal("620.00"),
+    "SE": Decimal("1580.00"), "TO": Decimal("1480.00"),
+}
+
+DISTANCIAS_REFERENCIA_PIRACICABA = {
+    "piracicaba": Decimal("0.0"),
+    "charqueada": Decimal("24.0"),
+    "santa barbara d oeste": Decimal("28.0"),
+    "santa barbara do oeste": Decimal("28.0"),
+    "rio claro": Decimal("32.0"),
+    "americana": Decimal("34.0"),
+    "nova odessa": Decimal("38.0"),
+    "sao pedro": Decimal("34.0"),
+    "capivari": Decimal("35.0"),
+    "araras": Decimal("44.0"),
+    "limeira": Decimal("32.0"),
+    "sumare": Decimal("48.0"),
+    "hortolandia": Decimal("52.0"),
+    "campinas": Decimal("68.0"),
+    "indaiatuba": Decimal("72.0"),
+    "sorocaba": Decimal("108.0"),
+    "itu": Decimal("78.0"),
+    "jundiai": Decimal("96.0"),
+    "sao paulo": Decimal("165.0"),
+    "santos": Decimal("235.0"),
+    "ribeirao preto": Decimal("215.0"),
+    "bauru": Decimal("195.0"),
+    "araraquara": Decimal("142.0"),
+    "sao carlos": Decimal("105.0"),
 }
 
 PRACAS_PEDAGIO_SP = [
-    ("Saltinho (SP-308)", -22.8458, -47.6244, 11.40),
-    ("Capivari (SP-308)", -22.9765, -47.5236, 11.40),
-    ("Santa Bárbara d'Oeste (SP-304)", -22.7539, -47.4142, 11.80),
-    ("Sumaré / Hortolândia (SP-330 Anhanguera)", -22.8390, -47.2115, 13.90),
-    ("Valinhos / Vinhedo (SP-330 Anhanguera)", -23.0142, -46.9936, 13.90),
-    ("Campo Limpo Paulista / Caieiras (SP-348 Bandeirantes)", -23.2580, -46.7940, 14.60),
-    ("Perus / Franco da Rocha (SP-348 Bandeirantes)", -23.3680, -46.7420, 14.60),
-    ("Rio Claro (SP-310 Washington Luís)", -22.4450, -47.5580, 12.60),
-    ("Araras (SP-330 Anhanguera)", -22.3560, -47.3840, 13.90),
-    ("Pirassununga (SP-330 Anhanguera)", -21.9950, -47.4250, 13.90),
-    ("São Carlos / Itirapina (SP-310 Washington Luís)", -22.1480, -47.7420, 12.60),
-    ("Araraquara (SP-310 Washington Luís)", -21.7940, -48.1760, 12.60),
-    ("Jaboticabal / Guariba (SP-333 / SP-326)", -21.3560, -48.3520, 12.10),
-    ("Itu (SP-075)", -23.2640, -47.2990, 12.90),
-    ("Boituva (SP-280 Castelo Branco)", -23.2830, -47.6740, 13.40),
-    ("Araçariguama / São Roque (SP-280 Castelo Branco)", -23.4370, -47.0630, 13.40),
-    ("Itatiba (SP-065 Dom Pedro I)", -23.0050, -46.8420, 15.20),
-    ("Igaratá (SP-065 Dom Pedro I)", -23.2040, -46.1560, 15.20),
-    ("Jacareí / São José dos Campos (SP-070 Carvalho Pinto)", -23.2620, -45.9280, 14.40),
-    ("Cubatão / Imigrantes (SP-160)", -23.8420, -46.4250, 29.80),
-    ("Jaú / Brotas (SP-225)", -22.2950, -48.5580, 11.90),
-    ("Agudos / Bauru (SP-225)", -22.3340, -48.9860, 11.90),
+    ("Saltinho (SP-308)", -22.8458, -47.6244, Decimal("11.40")),
+    ("Capivari (SP-308)", -22.9765, -47.5236, Decimal("11.40")),
+    ("Santa Bárbara d'Oeste (SP-304)", -22.7539, -47.4142, Decimal("11.80")),
+    ("Sumaré / Hortolândia (SP-330 Anhanguera)", -22.8390, -47.2115, Decimal("13.90")),
+    ("Valinhos / Vinhedo (SP-330 Anhanguera)", -23.0142, -46.9936, Decimal("13.90")),
+    ("Campo Limpo Paulista / Caieiras (SP-348 Bandeirantes)", -23.2580, -46.7940, Decimal("14.60")),
+    ("Perus / Franco da Rocha (SP-348 Bandeirantes)", -23.3680, -46.7420, Decimal("14.60")),
+    ("Rio Claro (SP-310 Washington Luís)", -22.4450, -47.5580, Decimal("12.60")),
+    ("Araras (SP-330 Anhanguera)", -22.3560, -47.3840, Decimal("13.90")),
+    ("Pirassununga (SP-330 Anhanguera)", -21.9950, -47.4250, Decimal("13.90")),
+    ("São Carlos / Itirapina (SP-310 Washington Luís)", -22.1480, -47.7420, Decimal("12.60")),
+    ("Araraquara (SP-310 Washington Luís)", -21.7940, -48.1760, Decimal("12.60")),
+    ("Jaboticabal / Guariba (SP-333 / SP-326)", -21.3560, -48.3520, Decimal("12.10")),
+    ("Itu (SP-075)", -23.2640, -47.2990, Decimal("12.90")),
+    ("Boituva (SP-280 Castelo Branco)", -23.2830, -47.6740, Decimal("13.40")),
+    ("Araçariguama / São Roque (SP-280 Castelo Branco)", -23.4370, -47.0630, Decimal("13.40")),
+    ("Itatiba (SP-065 Dom Pedro I)", -23.0050, -46.8420, Decimal("15.20")),
+    ("Igaratá (SP-065 Dom Pedro I)", -23.2040, -46.1560, Decimal("15.20")),
+    ("Jacareí / São José dos Campos (SP-070 Carvalho Pinto)", -23.2620, -45.9280, Decimal("14.40")),
+    ("Cubatão / Imigrantes (SP-160)", -23.8420, -46.4250, Decimal("29.80")),
+    ("Jaú / Brotas (SP-225)", -22.2950, -48.5580, Decimal("11.90")),
+    ("Agudos / Bauru (SP-225)", -22.3340, -48.9860, Decimal("11.90")),
 ]
 
 MESES_PT = {
@@ -193,6 +236,16 @@ COR_DESTAQUE = colors.HexColor("#0369a1")
 COR_FUNDO_CAB = colors.HexColor("#f1f5f9")
 COR_BORDA = colors.HexColor("#cbd5e1")
 COR_TEXTO_SUAVE = colors.HexColor("#475569")
+
+
+def _dec(valor) -> Decimal:
+    if isinstance(valor, Decimal):
+        return valor
+    return Decimal(str(valor if valor is not None else "0"))
+
+
+def _arredondar_centavos(valor: Decimal) -> Decimal:
+    return valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def eh_servico_sem_campo(modulo: str | None) -> bool:
@@ -256,22 +309,25 @@ def slug_pasta_cliente(nome_razao: str, cliente_id: str) -> str:
     return f"{base[:45]}_{cliente_id[:6]}"
 
 
-def formatar_brl(valor: float) -> str:
-    return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+def formatar_brl(valor: float | Decimal) -> str:
+    val = _arredondar_centavos(_dec(valor))
+    s = f"{val:,.2f}"
+    return f"R$ {s.replace(',', 'X').replace('.', ',').replace('X', '.')}"
 
 
-def formatar_numero_br(quantia: float) -> str:
-    s = f"{quantia:,.2f}"
+def formatar_numero_br(quantia: float | Decimal) -> str:
+    val = _arredondar_centavos(_dec(quantia))
+    s = f"{val:,.2f}"
     return s.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def arredondar_comercial(valor: float, modo: str = "dezena") -> float:
+def arredondar_comercial(valor: Decimal, modo: str = "dezena") -> Decimal:
     modo_limpo = (modo or "dezena").strip().lower()
     if modo_limpo == "exato":
-        return round(valor, 2)
+        return _arredondar_centavos(valor)
     if modo_limpo == "centena":
-        return float(round(valor / 100.0) * 100.0)
-    return float(round(valor / 10.0) * 10.0)
+        return (valor / Decimal("100.00")).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * Decimal("100.00")
+    return (valor / Decimal("10.00")).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * Decimal("10.00")
 
 
 def extrair_dias_corridos(prazo_raw: str | None) -> int:
@@ -411,33 +467,32 @@ def distancia_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def periculosidade_por_cidade(cidade: str) -> float:
-    return 50.00 if normalizar_texto(cidade) == "piracicaba" else 100.00
+def periculosidade_por_cidade(cidade: str) -> Decimal:
+    return PERICULOSIDADE_PIRACICABA_DIA if normalizar_texto(cidade) == "piracicaba" else PERICULOSIDADE_OUTRA_CIDADE_DIA
 
 
-def buscar_combustivel_sp() -> tuple[float, str]:
-    padrao = 6.09
-    if not (HAS_REQUESTS and requests):
-        return padrao, "Referência ANP Piracicaba/SP"
-    try:
-        resp = requests.get(
-            "https://precos.petrobras.com.br/selecao-de-estados-gasolina",
-            headers={"User-Agent": "Mozilla/5.0"},
-            timeout=6,
-        )
-        if resp.status_code == 200:
-            match = re.search(r"São Paulo.*?R\$\s*(\d+[,\.]\d{2})", resp.text, re.DOTALL | re.IGNORECASE)
-            if match:
-                return float(match.group(1).replace(",", ".")), "Petrobras / ANP (SP)"
-    except Exception:
-        pass
-    return padrao, "Referência ANP Piracicaba/SP"
+def buscar_combustivel_nacional(uf: str) -> tuple[Decimal, str]:
+    uf_limpa = normalizar_uf(uf)
+    if HAS_REQUESTS and requests:
+        try:
+            resp = requests.get(
+                "https://precos.petrobras.com.br/selecao-de-estados-gasolina",
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=5,
+            )
+            if resp.status_code == 200 and uf_limpa == "SP":
+                match = re.search(r"São Paulo.*?R\$\s*(\d+[,\.]\d{2})", resp.text, re.DOTALL | re.IGNORECASE)
+                if match:
+                    return Decimal(match.group(1).replace(",", ".")), "Petrobras / ANP (SP)"
+        except Exception:
+            pass
+    return PRECO_COMBUSTIVEL_PADRAO, f"Referência Nacional ({uf_limpa})"
 
 
-def buscar_passagem_referencia(cidade: str, uf: str) -> tuple[float, str]:
+def buscar_passagem_referencia(cidade: str, uf: str) -> tuple[Decimal, str]:
     uf_limpa = normalizar_uf(uf)
     if uf_limpa == "SP":
-        return 0.0, "Isento (Estado de SP)"
+        return Decimal("0.00"), "Isento (Estado de SP)"
     if HAS_REQUESTS and requests:
         try:
             consulta = f"passagem aerea ida e volta {cidade} {uf_limpa} preco reais"
@@ -445,105 +500,138 @@ def buscar_passagem_referencia(cidade: str, uf: str) -> tuple[float, str]:
                 "https://duckduckgo.com/html/",
                 params={"q": consulta},
                 headers={"User-Agent": "Mozilla/5.0"},
-                timeout=6,
+                timeout=5,
             )
             if resp.status_code == 200:
                 valores = re.findall(r"R\$\s*(\d{3,4}(?:[.,]\d{2})?)", resp.text)
                 nums = []
                 for v in valores:
                     try:
-                        n = float(v.replace(".", "").replace(",", "."))
-                        if 350.0 <= n <= 5500.0:
+                        n = Decimal(v.replace(".", "").replace(",", "."))
+                        if Decimal("350.00") <= n <= Decimal("5500.00"):
                             nums.append(n)
-                    except ValueError:
+                    except Exception:
                         continue
                 if nums:
-                    return round(sum(nums[:3]) / len(nums[:3]), 2), f"Pesquisa Web ({cidade}-{uf_limpa})"
+                    media = sum(nums[:3]) / Decimal(str(len(nums[:3])))
+                    return _arredondar_centavos(media), f"Pesquisa Web ({cidade}-{uf_limpa})"
         except Exception:
             pass
-    return PASSAGENS_REFERENCIA_SP.get(uf_limpa, 1350.00), f"Tabela de referência SP->{uf_limpa}"
+    return PASSAGENS_REFERENCIA_SP.get(uf_limpa, Decimal("1350.00")), f"Tabela Nacional SP->{uf_limpa}"
+
+
+def _estimar_km_referencia_nacional(cidade_norm: str, uf_limpa: str) -> Decimal:
+    if cidade_norm in DISTANCIAS_REFERENCIA_PIRACICABA:
+        return DISTANCIAS_REFERENCIA_PIRACICABA[cidade_norm]
+    if uf_limpa == "SP":
+        return Decimal("95.0")
+    capitais_km_sp = {
+        "AC": Decimal("3250.0"), "AL": Decimal("2450.0"), "AP": Decimal("3150.0"),
+        "AM": Decimal("3850.0"), "BA": Decimal("1850.0"), "CE": Decimal("2750.0"),
+        "DF": Decimal("920.0"), "ES": Decimal("950.0"), "GO": Decimal("860.0"),
+        "MA": Decimal("2850.0"), "MT": Decimal("1550.0"), "MS": Decimal("1020.0"),
+        "MG": Decimal("560.0"), "PA": Decimal("2850.0"), "PB": Decimal("2620.0"),
+        "PR": Decimal("520.0"), "PE": Decimal("2520.0"), "PI": Decimal("2550.0"),
+        "RJ": Decimal("480.0"), "RN": Decimal("2750.0"), "RS": Decimal("1120.0"),
+        "RO": Decimal("2950.0"), "RR": Decimal("4350.0"), "SC": Decimal("760.0"),
+        "SE": Decimal("2150.0"), "TO": Decimal("1750.0"),
+    }
+    return capitais_km_sp.get(uf_limpa, Decimal("650.0"))
 
 
 def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
     cidade_limpa = (cidade or "").strip()
     uf_limpa = normalizar_uf(uf)
     bairro_limpo = (bairro or "").strip()
+    cidade_norm = normalizar_texto(cidade_limpa)
 
     if not cidade_limpa:
         return {
-            "km_ida": 0.0, "qtd_pedagios": 0, "valor_pedagio_un": 0.0,
-            "pedagio_ida_volta": 0.0, "rota_coords": [], "pracas": [],
+            "km_ida": Decimal("0.0"),
+            "qtd_pedagios": 0,
+            "valor_pedagio_un": Decimal("0.00"),
+            "pedagio_ida_volta": Decimal("0.00"),
+            "rota_coords": [],
+            "pracas": [],
             "fonte_rota": "Sem destino",
         }
 
-    if normalizar_texto(cidade_limpa) == "piracicaba" and not bairro_limpo:
+    if cidade_norm == "piracicaba" and not bairro_limpo:
         return {
-            "km_ida": 0.0, "qtd_pedagios": 0, "valor_pedagio_un": 0.0,
-            "pedagio_ida_volta": 0.0, "rota_coords": [], "pracas": [],
+            "km_ida": Decimal("0.0"),
+            "qtd_pedagios": 0,
+            "valor_pedagio_un": Decimal("0.00"),
+            "pedagio_ida_volta": Decimal("0.00"),
+            "rota_coords": [],
+            "pracas": [],
             "fonte_rota": "Base local Piracicaba",
         }
 
-    if normalizar_texto(cidade_limpa) == "piracicaba" and bairro_limpo:
+    if cidade_norm == "piracicaba" and bairro_limpo:
         destino_query = f"{bairro_limpo}, Piracicaba, {uf_limpa}, Brasil"
     else:
         destino_query = f"{cidade_limpa}, {uf_limpa}, Brasil"
 
-    km_ida = 0.0
+    km_ida = Decimal("0.0")
     rota_coords: list[list[float]] = []
-    fonte_rota = "Estimativa local"
+    fonte_rota = "Tabela rodoviária nacional"
 
     if HAS_REQUESTS and requests:
         try:
             r_geo = requests.get(
                 "https://nominatim.openstreetmap.org/search",
                 params={"q": destino_query, "format": "json", "limit": 1},
-                headers={"User-Agent": "Mozilla/5.0 AIC_Unificado/1.0"},
-                timeout=8,
+                headers={"User-Agent": "AIC_AgenciaCharlie/1.0 (charlie.investigacaosp@gmail.com)"},
+                timeout=6,
             )
             dados_geo = r_geo.json()
             if dados_geo:
                 dest_lat = float(dados_geo[0]["lat"])
                 dest_lon = float(dados_geo[0]["lon"])
                 osrm_url = (
-                    f"http://router.project-osrm.org/route/v1/driving/"
+                    f"https://router.project-osrm.org/route/v1/driving/"
                     f"{BASE_LON},{BASE_LAT};{dest_lon},{dest_lat}"
                     f"?overview=full&geometries=geojson"
                 )
                 r_rota = requests.get(
                     osrm_url,
-                    headers={"User-Agent": "Mozilla/5.0 AIC_Unificado/1.0"},
-                    timeout=8,
+                    headers={"User-Agent": "AIC_AgenciaCharlie/1.0 (charlie.investigacaosp@gmail.com)"},
+                    timeout=6,
                 )
                 dados_rota = r_rota.json()
-                if dados_rota.get("code") == "Ok":
+                if dados_rota.get("code") == "Ok" and dados_rota.get("routes"):
                     rota = dados_rota["routes"][0]
-                    km_ida = round(rota["distance"] / 1000.0, 1)
+                    km_ida = Decimal(str(round(float(rota["distance"]) / 1000.0, 1)))
                     coords_lon_lat = rota.get("geometry", {}).get("coordinates", [])
                     rota_coords = [[c[1], c[0]] for c in coords_lon_lat[::3]]
                     fonte_rota = "OpenStreetMap / OSRM"
         except Exception:
             pass
 
-    pracas_detectadas: list[str] = []
-    if normalizar_texto(cidade_limpa) != "piracicaba" and km_ida > 15 and rota_coords:
+    if km_ida <= Decimal("0.0"):
+        km_ida = _estimar_km_referencia_nacional(cidade_norm, uf_limpa)
+
+    pracas_detectadas: list[tuple[str, Decimal]] = []
+    if uf_limpa == "SP" and cidade_norm != "piracicaba" and km_ida > Decimal("15.0") and rota_coords:
         for nome_praca, plat, plon, tarifa in PRACAS_PEDAGIO_SP:
             menor_dist = min(distancia_km(plat, plon, rlat, rlon) for rlat, rlon in rota_coords)
-            if menor_dist <= 8.5:
-                pracas_detectadas.append(f"{nome_praca} (R$ {tarifa:.2f})")
+            if menor_dist <= 4.0:
+                pracas_detectadas.append((nome_praca, tarifa))
 
     if pracas_detectadas:
-        tarifas = [float(re.search(r"R\$\s*([0-9.]+)", p).group(1)) for p in pracas_detectadas]
+        tarifas = [t for _, t in pracas_detectadas]
         qtd_pedagios = len(tarifas)
-        valor_pedagio_un = round(sum(tarifas) / qtd_pedagios, 2)
-        pedagio_ida_volta = round(sum(tarifas) * 2.0, 2)
-    elif normalizar_texto(cidade_limpa) != "piracicaba" and km_ida > 15:
-        qtd_pedagios = max(1, int(km_ida // 65))
-        valor_pedagio_un = 13.50
-        pedagio_ida_volta = round(qtd_pedagios * valor_pedagio_un * 2.0, 2)
+        soma_ida = sum(tarifas, Decimal("0.00"))
+        valor_pedagio_un = _arredondar_centavos(soma_ida / Decimal(str(qtd_pedagios)))
+        pedagio_ida_volta = _arredondar_centavos(soma_ida * Decimal("2.00"))
+    elif cidade_norm != "piracicaba" and km_ida > Decimal("20.0"):
+        qtd_pedagios = max(1, int(km_ida // Decimal("65.0")))
+        valor_pedagio_un = Decimal("13.50")
+        pedagio_ida_volta = _arredondar_centavos(Decimal(str(qtd_pedagios)) * valor_pedagio_un * Decimal("2.00"))
     else:
         qtd_pedagios = 0
-        valor_pedagio_un = 0.0
-        pedagio_ida_volta = 0.0
+        valor_pedagio_un = Decimal("0.00")
+        pedagio_ida_volta = Decimal("0.00")
 
     return {
         "km_ida": km_ida,
@@ -551,7 +639,7 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
         "valor_pedagio_un": valor_pedagio_un,
         "pedagio_ida_volta": pedagio_ida_volta,
         "rota_coords": rota_coords,
-        "pracas": pracas_detectadas,
+        "pracas": [f"{n} (R$ {t:.2f})" for n, t in pracas_detectadas],
         "fonte_rota": fonte_rota,
     }
 
@@ -568,9 +656,9 @@ def calcular_orcamento_oculto(
     modulo_limpo = modulo if modulo in MODULOS else "Investigação Social"
 
     if eh_servico_sem_campo(modulo_limpo):
-        total_fixo = 500.00
-        sinal_50 = round(total_fixo * 0.50, 2)
-        restante_50 = round(total_fixo - sinal_50, 2)
+        total_fixo = Decimal("500.00")
+        sinal_50 = _arredondar_centavos(total_fixo * Decimal("0.50"))
+        restante_50 = _arredondar_centavos(total_fixo - sinal_50)
         return {
             "cliente": (nome_razao or "").strip(),
             "modulo": modulo_limpo,
@@ -584,10 +672,10 @@ def calcular_orcamento_oculto(
             "dias_prazo": 2,
             "horas_liberacao": 48,
             "dias_campo": 0,
-            "valor_numerico": total_fixo,
+            "valor_numerico": float(total_fixo),
             "investimento": formatar_brl(total_fixo),
-            "sinal_50": sinal_50,
-            "restante_50": restante_50,
+            "sinal_50": float(sinal_50),
+            "restante_50": float(restante_50),
             "pagamento": (
                 f"50% na contratação ({formatar_brl(sinal_50)}) + 50% na entrega ({formatar_brl(restante_50)})"
             ),
@@ -603,63 +691,66 @@ def calcular_orcamento_oculto(
     cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
     uf_limpa = normalizar_uf(uf)
     bairro_limpo = (bairro or "").strip()
+    cidade_norm = normalizar_texto(cidade_limpa)
     prazo_txt = formatar_prazo_dias(prazo_raw)
     dias_prazo = extrair_dias_corridos(prazo_txt)
 
     rota = estimar_rota_e_pedagios(cidade_limpa, uf_limpa, bairro_limpo)
-    preco_comb, _ = buscar_combustivel_sp()
+    preco_comb, _ = buscar_combustivel_nacional(uf_limpa)
     passagem_aerea, _ = buscar_passagem_referencia(cidade_limpa, uf_limpa)
 
-    fora_de_sp = bool(uf_limpa) and uf_limpa != "SP"
-    dist_ida = float(rota.get("km_ida") or 0.0)
-    consumo = 9.1
-    pedagio_ida_volta = float(rota.get("pedagio_ida_volta") or 0.0)
+    fora_de_sp = uf_limpa != "SP"
+    dist_ida = _dec(rota.get("km_ida") or Decimal("0.0"))
+    consumo = CONSUMO_VEICULO_KM_L
+    pedagio_ida_volta = _dec(rota.get("pedagio_ida_volta") or Decimal("0.00"))
 
-    horas_dia = 8.0
-    valor_hora = 190.0 if fora_de_sp else 100.0
     dias = max(1, min(int(dias_campo or 7), dias_prazo))
-    periculosidade_dia = periculosidade_por_cidade(cidade_limpa)
-    almoco_dia = 45.0
-    hotel_diaria = 160.0
-    precisa_hotel = dist_ida > 100.0
+    dias_dec = Decimal(str(dias))
+    horas_totais = HORAS_POR_DIA_CAMPO * dias_dec
+    valor_hora = VALOR_HORA_FORA_SP if fora_de_sp else VALOR_HORA_SP
 
-    valor_diaria_tecnica = horas_dia * valor_hora
-    custo_honorarios = valor_diaria_tecnica * dias
-    custo_periculosidade = dias * periculosidade_dia
+    custo_honorarios = _arredondar_centavos(horas_totais * valor_hora)
+    custo_periculosidade = _arredondar_centavos(dias_dec * periculosidade_por_cidade(cidade_limpa))
 
-    if precisa_hotel:
-        dist_total = dist_ida * 2.0
-        custo_pedagio_total = pedagio_ida_volta
-        custo_hotel = dias * hotel_diaria
-    else:
-        dist_total = (dist_ida * 2.0) * dias
-        custo_pedagio_total = pedagio_ida_volta * dias
-        custo_hotel = 0.0
+    # Deslocamento: ida e volta + ronda local; consumo fixo de 8.1 km/L
+    km_ida_volta = dist_ida * Decimal("2.0")
+    km_ronda_local = (Decimal("25.0") if cidade_norm != "piracicaba" else Decimal("12.0")) * dias_dec if dist_ida > Decimal("0.0") else Decimal("0.0")
+    dist_total_km = km_ida_volta + km_ronda_local
 
-    litros_necessarios = (dist_total / consumo) if dist_total > 0 else 0.0
-    custo_combustivel = litros_necessarios * preco_comb
-    custo_alimentacao = dias * almoco_dia
+    litros_consumidos = (dist_total_km / consumo) if dist_total_km > Decimal("0.0") else Decimal("0.00")
+    custo_combustivel = _arredondar_centavos(litros_consumidos * preco_comb)
+    custo_pedagios = _arredondar_centavos(pedagio_ida_volta)
+
+    # Diária de hotel quando distância de ida > 100 km da base
+    precisa_hotel = dist_ida > GATILHO_DISTANCIA_HOTEL_KM
+    diarias_hotel_qtd = dias if precisa_hotel else 0
+    custo_hospedagem = _arredondar_centavos(Decimal(str(diarias_hotel_qtd)) * VALOR_DIARIA_HOTEL)
+
+    # Passagem aérea quando fora do estado de São Paulo
+    custo_passagem_aerea = _arredondar_centavos(passagem_aerea) if fora_de_sp else Decimal("0.00")
+
+    custo_alimentacao = _arredondar_centavos(dias_dec * ALMOCO_DIA)
 
     total_bruto = (
         custo_honorarios
         + custo_periculosidade
         + custo_combustivel
-        + custo_pedagio_total
+        + custo_pedagios
+        + custo_hospedagem
+        + custo_passagem_aerea
         + custo_alimentacao
-        + custo_hotel
-        + passagem_aerea
     )
     total_comercial = arredondar_comercial(total_bruto, "dezena")
-    sinal_50 = round(total_comercial * 0.50, 2)
-    restante_50 = round(total_comercial - sinal_50, 2)
+    sinal_50 = _arredondar_centavos(total_comercial * Decimal("0.50"))
+    restante_50 = _arredondar_centavos(total_comercial - sinal_50)
 
     local_exibicao = f"{cidade_limpa} - {uf_limpa}"
-    if normalizar_texto(cidade_limpa) == "piracicaba" and bairro_limpo:
+    if cidade_norm == "piracicaba" and bairro_limpo:
         local_exibicao = f"{cidade_limpa} - {uf_limpa} / {bairro_limpo}"
 
     itens_inclusos = [
         "Equipe técnica especializada em campo (campana e monitoramento)",
-        "Deslocamento operacional completo",
+        "Deslocamento operacional completo (consumo de referência 8.1 km/L)",
         "Recursos de captação de imagem e registros probatórios",
         "Relatório técnico circunstanciado ao final da operação",
     ]
@@ -680,10 +771,10 @@ def calcular_orcamento_oculto(
         "dias_prazo": dias_prazo,
         "horas_liberacao": dias_prazo * 24,
         "dias_campo": dias,
-        "valor_numerico": round(total_comercial, 2),
+        "valor_numerico": float(total_comercial),
         "investimento": formatar_brl(total_comercial),
-        "sinal_50": sinal_50,
-        "restante_50": restante_50,
+        "sinal_50": float(sinal_50),
+        "restante_50": float(restante_50),
         "pagamento": condicao_pagamento,
         "validade": "5 dias corridos",
         "incluso": itens_inclusos,
