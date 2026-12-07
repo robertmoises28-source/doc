@@ -71,8 +71,10 @@ ALMOCO_DIA = Decimal("45.00")
 TELEFONE_CONTATO_DIGITOS = "19990256320"
 WHATSAPP_AIC_URL = f"https://wa.me/55{TELEFONE_CONTATO_DIGITOS}"
 
+# Chaves opcionais (não obrigatórias — o sistema funciona sem elas via bases abertas)
 GOOGLE_CSE_API_KEY = os.environ.get("GOOGLE_CSE_API_KEY", "").strip()
 GOOGLE_CSE_CX = os.environ.get("GOOGLE_CSE_CX", "").strip()
+SERPER_API_KEY = os.environ.get("SERPER_API_KEY", "").strip()
 
 CHAVE_PIX_PAGAMENTO = "+5519989317739"
 RECEBEDOR_PIX_NOME = "ROBERT MOISES EDUARDO DA SILVA"
@@ -543,7 +545,7 @@ def limpar_nome_arquivo(prefixo: str, identificador: str, ext: str = "pdf") -> s
 
 
 def _normalizar_whatsapp_br(raw_num: str) -> tuple[str, str] | None:
-    """Retorna (digitos_55_ddd_num, formato_exibicao) para números BR (celular ou fixo com DDD)."""
+    """Retorna (digitos_55_ddd_num, formato_exibicao) para números BR com DDD."""
     if not raw_num:
         return None
     digitos = re.sub(r"\D", "", str(raw_num))
@@ -554,6 +556,8 @@ def _normalizar_whatsapp_br(raw_num: str) -> tuple[str, str] | None:
         local = digitos[2:]
         if local[0] in ("6", "7", "8", "9"):
             local = "9" + local
+        else:
+            return None
         digitos = ddd + local
     if len(digitos) != 11:
         return None
@@ -561,7 +565,7 @@ def _normalizar_whatsapp_br(raw_num: str) -> tuple[str, str] | None:
     if not ("11" <= ddd <= "99"):
         return None
     if digitos[2] != "9":
-        digitos = ddd + "9" + digitos[3:]
+        return None
     full_55 = f"55{digitos}"
     fmt = f"({ddd}) {digitos[2:7]}-{digitos[7:]}"
     return full_55, fmt
@@ -579,14 +583,12 @@ def _extrair_contatos_de_texto(texto: str) -> list[tuple[str, str]]:
     if not texto:
         return achados
 
-    # Links wa.me ou phone=
     for m_link in re.findall(r"(?:wa\.me/|phone=|whatsapp\.com/send\?phone=)(\d{10,13})", texto, re.IGNORECASE):
         norm = _normalizar_whatsapp_br(m_link)
         if norm and norm[0] not in vistos:
             vistos.add(norm[0])
             achados.append(norm)
 
-    # Telefones formatados ou corridos com DDD
     for m_tel in re.findall(r"(?:\+?55\s*)?\(?[1-9]\d\)?\s*9?\d{4}[-\s.]?\d{4}", texto):
         norm = _normalizar_whatsapp_br(m_tel)
         if norm and norm[0] not in vistos:
@@ -596,8 +598,38 @@ def _extrair_contatos_de_texto(texto: str) -> list[tuple[str, str]]:
     return achados
 
 
+def _mapear_tags_osm_por_ramo(ramo_sem_acento: str) -> list[str]:
+    """Mapeia termos comuns em português para tags OpenStreetMap."""
+    tags_extra: list[str] = []
+    if any(p in ramo_sem_acento for p in ("advog", "advoc", "jurid", "oab")):
+        tags_extra.extend(['["office"="lawyer"]', '["amenity"="courthouse"]'])
+    if any(p in ramo_sem_acento for p in ("contab", "escritorio")):
+        tags_extra.extend(['["office"="accountant"]', '["office"="company"]'])
+    if any(p in ramo_sem_acento for p in ("mecan", "oficina", "auto", "carro")):
+        tags_extra.extend(['["shop"="car_repair"]', '["shop"="car"]'])
+    if any(p in ramo_sem_acento for p in ("sorvet", "acai", "lanch", "restaur", "pizz", "padar")):
+        tags_extra.extend([
+            '["amenity"="ice_cream"]',
+            '["amenity"="restaurant"]',
+            '["amenity"="fast_food"]',
+            '["shop"="bakery"]',
+        ])
+    if any(p in ramo_sem_acento for p in ("clinic", "medic", "dent", "odont", "farmac", "saude")):
+        tags_extra.extend([
+            '["amenity"="clinic"]',
+            '["amenity"="dentist"]',
+            '["amenity"="pharmacy"]',
+            '["amenity"="doctors"]',
+        ])
+    if any(p in ramo_sem_acento for p in ("imob", "corretor")):
+        tags_extra.append('["office"="estate_agent"]')
+    if any(p in ramo_sem_acento for p in ("academia", "pilates", "crossfit")):
+        tags_extra.append('["leisure"="fitness_centre"]')
+    return tags_extra
+
+
 def buscar_empresas_whatsapp(ramo: str, cidade: str, uf: str) -> tuple[list[dict], list[str]]:
-    """Busca empresas/escritórios no Google (CSE + web) e OpenStreetMap filtrando quem tem WhatsApp."""
+    """Busca empresas/escritórios em bases abertas (sem exigir chave API) filtrando quem tem WhatsApp."""
     ramo_limpo = (ramo or "").strip()
     cidade_limpa, uf_limpa, _ = _resolver_cidade_e_uf(cidade or "Piracicaba", uf)
     cidade_limpa = cidade_limpa or "Piracicaba"
@@ -612,160 +644,233 @@ def buscar_empresas_whatsapp(ramo: str, cidade: str, uf: str) -> tuple[list[dict
 
     if HAS_REQUESTS and requests:
         headers_nav = {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/126.0.0.0 Safari/537.36"
-            ),
-            "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+            "User-Agent": "AIC_Investigacao_Piracicaba_App/2.5 (charlie.investigacaosp@gmail.com)",
+            "Accept": "application/json, text/html;q=0.9,*/*;q=0.8",
+            "Accept-Language": "pt-BR,pt;q=0.9",
         }
 
-        # 1. Busca no Google via Custom Search JSON API (se configurado)
-        if GOOGLE_CSE_API_KEY and GOOGLE_CSE_CX:
-            fontes_usadas.append("Google Custom Search API")
-            for q_google in [
-                f"{ramo_limpo} {cidade_limpa} {uf_limpa} whatsapp telefone",
-                f"{ramo_sem_acento} {cidade_limpa} {uf_limpa} contato",
-            ]:
-                try:
-                    r_g = requests.get(
-                        "https://www.googleapis.com/customsearch/v1",
-                        params={
-                            "key": GOOGLE_CSE_API_KEY,
-                            "cx": GOOGLE_CSE_CX,
-                            "q": q_google,
-                            "num": 10,
-                            "hl": "pt-BR",
-                        },
-                        headers=headers_nav,
-                        timeout=8,
-                    )
-                    if r_g.status_code == 200:
-                        for item in (r_g.json().get("items") or []):
-                            titulo = (item.get("title") or "").split(" - ")[0].split(" | ")[0].strip()
-                            snippet = item.get("snippet") or ""
-                            link = item.get("link") or ""
-                            contatos = _extrair_contatos_de_texto(f"{titulo} {snippet} {link}")
-                            for full_55, tel_fmt in contatos:
-                                candidatos.append({
-                                    "nome": titulo or ramo_limpo.title(),
-                                    "whatsapp_full": full_55,
-                                    "whatsapp_fmt": tel_fmt,
-                                    "endereco": f"{cidade_limpa} - {uf_limpa}",
-                                    "fonte": "Google",
-                                    "link": link,
-                                })
-                                break
-                except Exception:
-                    pass
-
-        # 2. Busca web pública via DuckDuckGo HTML (múltiplas consultas amplas)
-        fontes_usadas.append("Busca Web Pública")
-        consultas_web = [
-            f"{ramo_limpo} {cidade_limpa} {uf_limpa} whatsapp",
-            f"{ramo_limpo} {cidade_limpa} telefone contato",
-            f"{ramo_sem_acento} {cidade_limpa} {uf_limpa} wa.me",
-        ]
-        for q_web in consultas_web:
+        # 1. Google via Serper.dev (opcional, se SERPER_API_KEY estiver configurada)
+        if SERPER_API_KEY:
             try:
-                r_w = requests.post(
-                    "https://html.duckduckgo.com/html/",
-                    data={"q": q_web, "kl": "br-pt"},
-                    headers=headers_nav,
+                r_serp = requests.post(
+                    "https://google.serper.dev/search",
+                    headers={"X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json"},
+                    json={"q": f"{ramo_limpo} {cidade_limpa} {uf_limpa} whatsapp", "gl": "br", "hl": "pt-br", "num": 20},
                     timeout=8,
                 )
-                if r_w.status_code != 200:
-                    r_w = requests.get(
-                        "https://html.duckduckgo.com/html/",
-                        params={"q": q_web, "kl": "br-pt"},
-                        headers=headers_nav,
-                        timeout=8,
-                    )
-                if r_w.status_code == 200:
-                    blocos = re.findall(
-                        r'class="result__a"[^>]*>(.*?)</a>.*?class="result__snippet"[^>]*>(.*?)</',
-                        r_w.text,
-                        re.DOTALL,
-                    )
-                    for tit_raw, snip_raw in blocos[:15]:
-                        tit = re.sub(r"<[^>]+>", "", tit_raw).strip()
-                        snip = re.sub(r"<[^>]+>", "", snip_raw).strip()
-                        tit_curto = tit.split(" - ")[0].split(" | ")[0].strip()
-                        contatos = _extrair_contatos_de_texto(f"{tit_curto} {snip}")
-                        for full_55, tel_fmt in contatos:
+                if r_serp.status_code == 200:
+                    fontes_usadas.append("Google (Serper)")
+                    for item in (r_serp.json().get("organic") or []):
+                        titulo = (item.get("title") or "").split(" - ")[0].split(" | ")[0].strip()
+                        snippet = item.get("snippet") or ""
+                        link = item.get("link") or ""
+                        contatos = _extrair_contatos_de_texto(f"{titulo} {snippet} {link}")
+                        if contatos:
+                            full_55, tel_fmt = contatos[0]
                             candidatos.append({
-                                "nome": tit_curto or ramo_limpo.title(),
+                                "nome": titulo or ramo_limpo.title(),
                                 "whatsapp_full": full_55,
                                 "whatsapp_fmt": tel_fmt,
                                 "endereco": f"{cidade_limpa} - {uf_limpa}",
-                                "fonte": "Busca Web Pública",
-                                "link": "",
+                                "fonte": "Google",
+                                "link": link,
                             })
-                            break
             except Exception:
                 pass
 
-        # 3. Consulta Overpass / OpenStreetMap na região da cidade (ampliada)
-        if dest_lat is not None and dest_lon is not None:
-            fontes_usadas.append("OpenStreetMap / Overpass")
+        # 2. Google Custom Search API (opcional, se GOOGLE_CSE_API_KEY e GOOGLE_CSE_CX estiverem configuradas)
+        if GOOGLE_CSE_API_KEY and GOOGLE_CSE_CX:
             try:
-                filtro_extra = ""
-                if "advoc" in ramo_sem_acento or "advog" in ramo_sem_acento:
-                    filtro_extra = f'node["office"="lawyer"](around:18000,{dest_lat},{dest_lon});way["office"="lawyer"](around:18000,{dest_lat},{dest_lon});'
-                termo_regex = re.escape(ramo_limpo)
-                termo_sem_ac_regex = re.escape(ramo_sem_acento)
-                overpass_query = f"""
-                [out:json][timeout:10];
-                (
-                  {filtro_extra}
-                  node["name"~"{termo_regex}|{termo_sem_ac_regex}",i](around:18000,{dest_lat},{dest_lon});
-                  way["name"~"{termo_regex}|{termo_sem_ac_regex}",i](around:18000,{dest_lat},{dest_lon});
-                  node["amenity"~"{termo_regex}|{termo_sem_ac_regex}",i](around:18000,{dest_lat},{dest_lon});
-                  node["shop"~"{termo_regex}|{termo_sem_ac_regex}",i](around:18000,{dest_lat},{dest_lon});
-                  node["office"~"{termo_regex}|{termo_sem_ac_regex}",i](around:18000,{dest_lat},{dest_lon});
-                );
-                out center 40;
-                """
-                r_osm = requests.post(
-                    "https://overpass-api.de/api/interpreter",
-                    data={"data": overpass_query},
-                    headers={"User-Agent": "AIC_Investigacao_Piracicaba_App/2.4"},
-                    timeout=10,
+                r_g = requests.get(
+                    "https://www.googleapis.com/customsearch/v1",
+                    params={
+                        "key": GOOGLE_CSE_API_KEY,
+                        "cx": GOOGLE_CSE_CX,
+                        "q": f"{ramo_limpo} {cidade_limpa} {uf_limpa} whatsapp",
+                        "num": 10,
+                        "hl": "pt-BR",
+                    },
+                    headers=headers_nav,
+                    timeout=8,
                 )
-                if r_osm.status_code == 200:
-                    for el in (r_osm.json().get("elements") or []):
-                        tags = el.get("tags") or {}
-                        nome = (tags.get("name") or "").strip()
-                        raw_tel = " ".join(
-                            str(tags.get(k) or "")
-                            for k in (
-                                "contact:whatsapp",
-                                "whatsapp",
-                                "contact:mobile",
-                                "mobile",
-                                "contact:phone",
-                                "phone",
-                            )
-                        )
-                        contatos = _extrair_contatos_de_texto(raw_tel)
-                        if nome and contatos:
+                if r_g.status_code == 200:
+                    fontes_usadas.append("Google Custom Search")
+                    for item in (r_g.json().get("items") or []):
+                        titulo = (item.get("title") or "").split(" - ")[0].split(" | ")[0].strip()
+                        snippet = item.get("snippet") or ""
+                        link = item.get("link") or ""
+                        contatos = _extrair_contatos_de_texto(f"{titulo} {snippet} {link}")
+                        if contatos:
                             full_55, tel_fmt = contatos[0]
-                            rua = tags.get("addr:street") or ""
-                            num = tags.get("addr:housenumber") or ""
-                            bairro_osm = tags.get("addr:suburb") or ""
-                            end_partes = [p for p in [rua, num, bairro_osm, f"{cidade_limpa}-{uf_limpa}"] if p]
                             candidatos.append({
-                                "nome": nome,
+                                "nome": titulo or ramo_limpo.title(),
                                 "whatsapp_full": full_55,
                                 "whatsapp_fmt": tel_fmt,
-                                "endereco": ", ".join(end_partes),
-                                "fonte": "OpenStreetMap",
-                                "link": "",
+                                "endereco": f"{cidade_limpa} - {uf_limpa}",
+                                "fonte": "Google",
+                                "link": link,
                             })
             except Exception:
                 pass
 
-    # Deduplica por número de WhatsApp + nome normalizado
+        # 3. Nominatim OpenStreetMap (sem chave de API — retorna tags extratags com telefone/whatsapp)
+        try:
+            r_nom = requests.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={
+                    "q": f"{ramo_limpo}, {cidade_limpa}, {uf_limpa}, Brasil",
+                    "format": "jsonv2",
+                    "addressdetails": 1,
+                    "extratags": 1,
+                    "limit": 30,
+                    "countrycodes": "br",
+                },
+                headers=headers_nav,
+                timeout=9,
+            )
+            if r_nom.status_code == 200:
+                dados_nom = r_nom.json() or []
+                if dados_nom:
+                    fontes_usadas.append("Nominatim OSM")
+                for el in dados_nom:
+                    extratags = el.get("extratags") or {}
+                    nome = (el.get("name") or (el.get("display_name") or "").split(",")[0]).strip()
+                    raw_tel = " ".join(
+                        str(extratags.get(k) or "")
+                        for k in (
+                            "contact:whatsapp",
+                            "whatsapp",
+                            "contact:mobile",
+                            "mobile",
+                            "contact:phone",
+                            "phone",
+                        )
+                    )
+                    contatos = _extrair_contatos_de_texto(raw_tel)
+                    if nome and contatos:
+                        full_55, tel_fmt = contatos[0]
+                        addr = el.get("address") or {}
+                        end_partes = [
+                            p for p in [
+                                addr.get("road"),
+                                addr.get("house_number"),
+                                addr.get("suburb"),
+                                f"{cidade_limpa}-{uf_limpa}",
+                            ] if p
+                        ]
+                        candidatos.append({
+                            "nome": nome,
+                            "whatsapp_full": full_55,
+                            "whatsapp_fmt": tel_fmt,
+                            "endereco": ", ".join(end_partes),
+                            "fonte": "OpenStreetMap",
+                            "link": "",
+                        })
+        except Exception:
+            pass
+
+        # 4. Múltiplos espelhos Overpass / OpenStreetMap (sem chave de API)
+        if dest_lat is not None and dest_lon is not None:
+            tags_osm = _mapear_tags_osm_por_ramo(ramo_sem_acento)
+            partes_query = []
+            for t_osm in tags_osm:
+                partes_query.append(f"node{t_osm}(around:20000,{dest_lat},{dest_lon});")
+                partes_query.append(f"way{t_osm}(around:20000,{dest_lat},{dest_lon});")
+
+            palavras_chave = [p for p in re.split(r"\s+", ramo_sem_acento) if len(p) >= 4]
+            if not palavras_chave and ramo_sem_acento:
+                palavras_chave = [ramo_sem_acento]
+            for pk in palavras_chave[:2]:
+                pk_esc = re.escape(pk)
+                partes_query.append(f'node["name"~"{pk_esc}",i](around:20000,{dest_lat},{dest_lon});')
+                partes_query.append(f'way["name"~"{pk_esc}",i](around:20000,{dest_lat},{dest_lon});')
+
+            overpass_query = f"""
+            [out:json][timeout:12];
+            (
+              {"".join(partes_query)}
+            );
+            out center 60;
+            """
+            espelhos_overpass = [
+                "https://overpass.kumi.systems/api/interpreter",
+                "https://overpass-api.de/api/interpreter",
+                "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+            ]
+            for url_ov in espelhos_overpass:
+                try:
+                    r_osm = requests.post(
+                        url_ov,
+                        data={"data": overpass_query},
+                        headers=headers_nav,
+                        timeout=11,
+                    )
+                    if r_osm.status_code == 200 and "elements" in r_osm.text:
+                        fontes_usadas.append("Overpass OSM")
+                        for el in (r_osm.json().get("elements") or []):
+                            tags = el.get("tags") or {}
+                            nome = (tags.get("name") or "").strip()
+                            raw_tel = " ".join(
+                                str(tags.get(k) or "")
+                                for k in (
+                                    "contact:whatsapp",
+                                    "whatsapp",
+                                    "contact:mobile",
+                                    "mobile",
+                                    "contact:phone",
+                                    "phone",
+                                )
+                            )
+                            contatos = _extrair_contatos_de_texto(raw_tel)
+                            if nome and contatos:
+                                full_55, tel_fmt = contatos[0]
+                                rua = tags.get("addr:street") or ""
+                                num = tags.get("addr:housenumber") or ""
+                                bairro_osm = tags.get("addr:suburb") or ""
+                                end_partes = [p for p in [rua, num, bairro_osm, f"{cidade_limpa}-{uf_limpa}"] if p]
+                                candidatos.append({
+                                    "nome": nome,
+                                    "whatsapp_full": full_55,
+                                    "whatsapp_fmt": tel_fmt,
+                                    "endereco": ", ".join(end_partes),
+                                    "fonte": "OpenStreetMap",
+                                    "link": "",
+                                })
+                        break
+                except Exception:
+                    continue
+
+        # 5. API pública de busca de empresas/CNPJs por termo e município (sem chave de API)
+        try:
+            r_cnpj = requests.get(
+                "https://publica.cnpj.ws/cnpj",
+                params={"razao_social": ramo_limpo, "municipio": cidade_limpa, "uf": uf_limpa},
+                headers=headers_nav,
+                timeout=8,
+            )
+            if r_cnpj.status_code == 200:
+                dados_c = r_cnpj.json()
+                lista_c = dados_c if isinstance(dados_c, list) else (dados_c.get("data") or [])
+                if lista_c:
+                    fontes_usadas.append("Base Pública CNPJ")
+                for emp in lista_c[:25]:
+                    nome_emp = (emp.get("nome_fantasia") or emp.get("razao_social") or "").strip()
+                    ddd1 = str(emp.get("ddd_telefone_1") or emp.get("ddd1") or "").strip()
+                    tel1 = str(emp.get("telefone_1") or emp.get("telefone1") or "").strip()
+                    contatos = _extrair_contatos_de_texto(f"{ddd1}{tel1}")
+                    if nome_emp and contatos:
+                        full_55, tel_fmt = contatos[0]
+                        candidatos.append({
+                            "nome": nome_emp,
+                            "whatsapp_full": full_55,
+                            "whatsapp_fmt": tel_fmt,
+                            "endereco": f"{cidade_limpa} - {uf_limpa}",
+                            "fonte": "Base CNPJ",
+                            "link": "",
+                        })
+        except Exception:
+            pass
+
     unicos: list[dict] = []
     vistos: set[str] = set()
     for item in candidatos:
@@ -777,7 +882,7 @@ def buscar_empresas_whatsapp(ramo: str, cidade: str, uf: str) -> tuple[list[dict
     if unicos:
         CACHE_PROSPECCAO[chave_cache] = json.loads(json.dumps(unicos))
 
-    return unicos, fontes_usadas
+    return unicos, list(dict.fromkeys(fontes_usadas))
 
 
 def _tlv(tag: str, valor: str) -> str:
@@ -967,7 +1072,7 @@ def _geocodificar_cidade_internet(cidade: str, uf: str, bairro: str) -> tuple[fl
         ]
 
     headers_req = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AIC-Sistema/2.4",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AIC-Sistema/2.5",
         "Accept": "application/json",
     }
 
@@ -996,7 +1101,7 @@ def _geocodificar_cidade_internet(cidade: str, uf: str, bairro: str) -> tuple[fl
                 r_nom = requests.get(
                     "https://nominatim.openstreetmap.org/search",
                     params={"q": termo, "format": "json", "limit": 1, "countrycodes": "br"},
-                    headers={"User-Agent": "AIC_Investigacao_Piracicaba_App/2.4 (charlie.investigacaosp@gmail.com)"},
+                    headers={"User-Agent": "AIC_Investigacao_Piracicaba_App/2.5 (charlie.investigacaosp@gmail.com)"},
                     timeout=6,
                 )
                 if r_nom.status_code == 200:
@@ -1073,7 +1178,7 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
                 )
                 r_rota = requests.get(
                     osrm_url,
-                    headers={"User-Agent": "Mozilla/5.0 AIC-Sistema/2.4"},
+                    headers={"User-Agent": "Mozilla/5.0 AIC-Sistema/2.5"},
                     timeout=6,
                 )
                 dados_rota = r_rota.json()
@@ -2609,7 +2714,7 @@ ADMIN_PROSPECCAO_BODY = """
 {% endif %}
 
 <div class="card">
-  <h3>1. Buscar Empresas / Escritórios com WhatsApp (Google + Bases Públicas)</h3>
+  <h3>1. Buscar Empresas / Escritórios com WhatsApp (Bases Abertas — Sem Chave API)</h3>
   <form id="form_prospeccao" method="post" action="/admin/prospeccao">
     <div class="grid-3">
       <div>
@@ -3730,7 +3835,7 @@ def admin_prospeccao():
                 r_copia = dict(r)
                 r_copia["wpp_url"] = _montar_url_whatsapp_saida(r_copia["whatsapp_full"], mensagem)
                 resultados.append(r_copia)
-            fontes_txt = ", ".join(fontes) if fontes else "Google / Bases públicas"
+            fontes_txt = ", ".join(fontes) if fontes else "Bases abertas"
             aviso = (
                 f"Busca concluída ({fontes_txt}) para '{ramo}' em {cidade}/{uf}: "
                 f"{len(resultados)} contato(s) com WhatsApp encontrado(s). Envio configurado pelo 19990256320."
@@ -4467,61 +4572,16 @@ def cliente_enviar_contrato_assinado(token: str):
 @app.route("/c/<token>/contrato.pdf", methods=["GET"])
 def cliente_contrato_pdf(token: str):
     cliente = obter_cliente_por_token(token)
-    if not cliente or not cliente.get("contrato_gerado"):
-        return "<h3>Contrato não disponível.</h3>", 404
-    caminho_pdf = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], "contrato_gerado.pdf")
+    if not cliente:
+        return "<h3>Link inválido ou expirado.</h3>", 404
+
+    pasta = os.path.join(PASTA_CLIENTES, cliente.get("pasta_nome") or "")
+    caminho_pdf = os.path.join(pasta, "contrato_gerado.pdf")
     if not os.path.exists(caminho_pdf):
-        return "<h3>Arquivo do contrato não encontrado.</h3>", 404
+        return "<h3>Contrato ainda não gerado. Preencha o formulário primeiro.</h3>", 404
+
     nome_arq = limpar_nome_arquivo("Contrato_AIC", cliente.get("nome_razao") or "Cliente")
     return send_file(caminho_pdf, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
-
-
-def _montar_dados_pagamento(cliente: dict, modalidade: str, parcelas: int) -> dict:
-    prop = cliente.get("proposta") or {}
-    valor_total = float(prop.get("valor_numerico") or 0.0)
-    if valor_total <= 0:
-        valor_total = float(parse_valor_moeda(str(prop.get("investimento") or "")) or 0.0)
-
-    if modalidade == "parcelado":
-        valor_parcela = round(valor_total, 2) if valor_total > 0 else 0.0
-        descricao_plano = (
-            f"Parcelado ({parcelas}x com o banco do cliente — PIX gerado no valor total de {formatar_brl(valor_parcela)})"
-        )
-    else:
-        modalidade = "50_50"
-        valor_parcela = round(valor_total * 0.50, 2) if valor_total > 0 else 0.0
-        descricao_plano = (
-            f"Modo 50/50% (1ª parcela 50%: {formatar_brl(valor_parcela)} / "
-            f"2ª parcela 50%: {formatar_brl(round(valor_total - valor_parcela, 2))})"
-        )
-
-    codigo_pix = gerar_codigo_pix_copia_cola(
-        valor=valor_parcela if valor_parcela > 0 else 1.00
-    )
-
-    nome_cli = cliente.get("nome_razao") or "Cliente"
-    arq_comp = cliente.get("comprovante_arquivo") or ""
-    if arq_comp:
-        msg_comp = (
-            f"Olá A.I.C, salvei o comprovante de pagamento PIX ({arq_comp}) na plataforma referente a {nome_cli}. "
-            f"Plano: {descricao_plano} | Valor: {formatar_brl(valor_parcela)}."
-        )
-    else:
-        msg_comp = (
-            f"Olá A.I.C, segue o comprovante de pagamento PIX referente a {nome_cli}. "
-            f"Plano: {descricao_plano} | Valor: {formatar_brl(valor_parcela)}."
-        )
-    link_comprovante_wpp = f"{WHATSAPP_AIC_URL}?text={urllib.parse.quote(msg_comp)}"
-
-    return {
-        "valor_total_fmt": formatar_brl(valor_total),
-        "valor_parcela_fmt": formatar_brl(valor_parcela),
-        "descricao_plano": descricao_plano,
-        "modalidade": modalidade,
-        "parcelas": parcelas,
-        "codigo_pix": codigo_pix,
-        "link_comprovante_wpp": link_comprovante_wpp,
-    }
 
 
 @app.route("/c/<token>/pagamento", methods=["GET", "POST"])
@@ -4530,38 +4590,63 @@ def cliente_pagamento(token: str):
     if not cliente:
         return "<h3>Link inválido ou expirado.</h3>", 404
 
-    modalidade = (request.args.get("modalidade") or "50_50").strip()
+    prop = cliente.get("proposta") or {}
+    valor_total = float(prop.get("valor_numerico") or 500.0)
+    modalidade = (request.values.get("modalidade") or "50_50").strip()
+    if modalidade not in ("50_50", "parcelado"):
+        modalidade = "50_50"
+
     try:
-        parcelas = int(request.args.get("parcelas") or "2")
+        parcelas = int(request.values.get("parcelas") or 2)
     except ValueError:
         parcelas = 2
     parcelas = max(2, min(12, parcelas))
 
-    if request.method == "POST":
-        modalidade = (request.form.get("modalidade") or "50_50").strip()
-        try:
-            parcelas = int(request.form.get("parcelas") or "2")
-        except ValueError:
-            parcelas = 2
-        parcelas = max(2, min(12, parcelas))
+    if modalidade == "50_50":
+        valor_pix = round(valor_total / 2.0, 2)
+        descricao_plano = "50/50% (1ª parcela de 2x — entrada de 50%)"
+    else:
+        valor_pix = round(valor_total, 2)
+        descricao_plano = f"Parcelado ({parcelas}x no banco do cliente — valor total via PIX)"
 
-    dados_pag = _montar_dados_pagamento(cliente, modalidade, parcelas)
+    txid_limpo = re.sub(r"[^A-Za-z0-9]", "", f"AIC{cliente['id'][:10]}")[:25] or "***"
+    codigo_pix = gerar_codigo_pix_copia_cola(valor=valor_pix, txid=txid_limpo)
+
+    nome_cli = cliente.get("nome_razao") or "Cliente"
+    comp_salvo = cliente.get("comprovante_arquivo") or ""
+    if comp_salvo:
+        msg_comp = (
+            f"Olá A.I.C, salvei o comprovante de pagamento ({comp_salvo}) na plataforma "
+            f"referente a {nome_cli} ({descricao_plano} - {formatar_brl(valor_pix)})."
+        )
+    else:
+        msg_comp = (
+            f"Olá A.I.C, segue o comprovante de pagamento referente a {nome_cli} "
+            f"({descricao_plano} - {formatar_brl(valor_pix)})."
+        )
+    link_comprovante_wpp = f"{WHATSAPP_AIC_URL}?text={urllib.parse.quote(msg_comp)}"
+
     aviso_pagamento = ""
-    if request.args.get("comprovante_enviado") == "1":
-        arq_c = cliente.get("comprovante_arquivo") or "arquivo"
+    if request.args.get("comprovante_ok") == "1":
         aviso_pagamento = (
-            f"Comprovante ({arq_c}) salvo na pasta do cliente e mensagem enviada para o WhatsApp. "
-            "Já disponível para download na área do administrador."
+            f"Comprovante ({comp_salvo or 'arquivo'}) salvo na pasta do cliente e mensagem enviada no WhatsApp. "
+            "Você já pode baixá-lo na área do administrador."
         )
 
     miolo = render_template_string(
         CLIENTE_PAGAMENTO_BODY,
         token=token,
         cliente=cliente,
+        valor_total_fmt=formatar_brl(valor_total),
+        valor_parcela_fmt=formatar_brl(valor_pix),
         chave_pix=CHAVE_PIX_PAGAMENTO,
         favorecido_pix=RECEBEDOR_PIX_NOME,
+        modalidade=modalidade,
+        parcelas=parcelas,
+        descricao_plano=descricao_plano,
+        codigo_pix=codigo_pix,
+        link_comprovante_wpp=link_comprovante_wpp,
         aviso_pagamento=aviso_pagamento,
-        **dados_pag,
     )
     return render_cliente_shell(cliente, miolo)
 
@@ -4576,9 +4661,20 @@ def cliente_enviar_comprovante(token: str):
     if not arq or not arq.filename:
         return redirect(url_for("cliente_pagamento", token=token))
 
-    nome_limpo = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(arq.filename))
-    agora = agora_br()
+    modalidade = (request.form.get("modalidade") or "50_50").strip()
+    if modalidade not in ("50_50", "parcelado"):
+        modalidade = "50_50"
+    try:
+        parcelas = int(request.form.get("parcelas") or 2)
+    except ValueError:
+        parcelas = 2
+    parcelas = max(2, min(12, parcelas))
 
+    nome_limpo = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(arq.filename))
+    if "." not in nome_limpo:
+        nome_limpo = f"{nome_limpo}.pdf"
+
+    agora = agora_br()
     with ESTADO_LOCK:
         estado = _carregar_estado_locked()
         c_real = estado.get("clientes", {}).get(cliente["id"])
@@ -4592,21 +4688,28 @@ def cliente_enviar_comprovante(token: str):
             _salvar_estado_locked(estado)
             cliente = json.loads(json.dumps(c_real))
 
-    modalidade = (request.form.get("modalidade") or "50_50").strip()
-    try:
-        parcelas = int(request.form.get("parcelas") or "2")
-    except ValueError:
-        parcelas = 2
-    parcelas = max(2, min(12, parcelas))
+    prop = cliente.get("proposta") or {}
+    valor_total = float(prop.get("valor_numerico") or 500.0)
+    if modalidade == "50_50":
+        valor_pix = round(valor_total / 2.0, 2)
+        descricao_plano = "50/50% (1ª parcela de 2x — entrada de 50%)"
+    else:
+        valor_pix = round(valor_total, 2)
+        descricao_plano = f"Parcelado ({parcelas}x no banco do cliente — valor total via PIX)"
 
-    dados_pag = _montar_dados_pagamento(cliente, modalidade, parcelas)
-    url_wpp = dados_pag["link_comprovante_wpp"]
-    url_retorno = url_for(
+    nome_cli = cliente.get("nome_razao") or "Cliente"
+    comp_salvo = cliente.get("comprovante_arquivo") or nome_limpo
+    msg_wpp = (
+        f"Olá A.I.C, salvei o comprovante de pagamento ({comp_salvo}) na plataforma "
+        f"referente a {nome_cli} ({descricao_plano} - {formatar_brl(valor_pix)})."
+    )
+    url_wpp = f"{WHATSAPP_AIC_URL}?text={urllib.parse.quote(msg_wpp)}"
+    url_volta = url_for(
         "cliente_pagamento",
         token=token,
         modalidade=modalidade,
         parcelas=parcelas,
-        comprovante_enviado="1",
+        comprovante_ok="1",
     )
 
     html_redir = f"""<!doctype html>
@@ -4616,7 +4719,7 @@ def cliente_enviar_comprovante(token: str):
   <p>Comprovante salvo na pasta do cliente. Enviando mensagem no WhatsApp...</p>
   <script>
     window.open({json.dumps(url_wpp)}, "_blank", "noopener,noreferrer");
-    window.location.replace({json.dumps(url_retorno)});
+    window.location.replace({json.dumps(url_volta)});
   </script>
 </body>
 </html>"""
@@ -4629,7 +4732,7 @@ def cliente_relatorio(token: str):
     if not cliente:
         return "<h3>Link inválido ou expirado.</h3>", 404
 
-    st = status_relatorio_cliente(cliente, agora_br())
+    st = status_relatorio_cliente(cliente)
     miolo = render_template_string(
         CLIENTE_RELATORIO_BODY,
         token=token,
@@ -4645,20 +4748,19 @@ def cliente_relatorio_pdf(token: str):
     if not cliente:
         return "<h3>Link inválido ou expirado.</h3>", 404
 
-    st = status_relatorio_cliente(cliente, agora_br())
+    st = status_relatorio_cliente(cliente)
     if not st["relatorio_disponivel"]:
-        return "<h3>Relatório indisponível no momento.</h3>", 403
+        return "<h3>Relatório ainda não liberado dentro do prazo do caso.</h3>", 403
 
-    caminho_pdf = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], cliente["relatorio_arquivo"])
+    pasta = os.path.join(PASTA_CLIENTES, cliente.get("pasta_nome") or "")
+    caminho_pdf = os.path.join(pasta, cliente.get("relatorio_arquivo") or "relatorio_final.pdf")
     if not os.path.exists(caminho_pdf):
-        return "<h3>Arquivo do relatório não encontrado.</h3>", 404
+        return "<h3>Arquivo de relatório não encontrado.</h3>", 404
 
-    nome_arq = limpar_nome_arquivo("Relatorio_Final_AIC", cliente.get("nome_razao") or "Cliente")
+    nome_arq = limpar_nome_arquivo("Relatorio_AIC", cliente.get("nome_razao") or "Cliente")
     return send_file(caminho_pdf, as_attachment=True, download_name=nome_arq, mimetype="application/pdf")
 
 
 if __name__ == "__main__":
-    os.makedirs(PASTA_DADOS, exist_ok=True)
-    os.makedirs(PASTA_CLIENTES, exist_ok=True)
-    porta = int(os.environ.get("PORT", 8080))
+    porta = int(os.environ.get("PORT", "5000"))
     app.run(host="0.0.0.0", port=porta, debug=False)
