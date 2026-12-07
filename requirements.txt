@@ -1,6 +1,6 @@
-flask
+Flask
 gunicorn
 reportlab
 Pillow
 requests
-beautifulsoup4
+google-genai
