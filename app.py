@@ -2790,6 +2790,28 @@ CLIENTE_BASE = """<!doctype html>
       border-radius: 12px; padding: 20px; margin-bottom: 16px;
     }
     h2 { margin: 0 0 10px; font-size: 16px; color: #00e5ff; }
+    h3.sec-prop {
+      margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid rgba(56, 189, 248, 0.25);
+      font-size: 14px; text-transform: uppercase; letter-spacing: 0.6px; color: #7dd3fc;
+    }
+    .lista-incluso {
+      margin: 0; padding: 0; list-style: none;
+    }
+    .lista-incluso li {
+      padding: 7px 0; border-bottom: 1px solid rgba(30, 58, 95, 0.55);
+      font-size: 14px; color: #e2f1ff;
+    }
+    .lista-incluso li:last-child { border-bottom: none; }
+    .pilar-item {
+      background: rgba(3, 10, 24, 0.72); border: 1px solid rgba(30, 58, 95, 0.85);
+      border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 13.5px; line-height: 1.45;
+    }
+    .pilar-item strong { color: #00e5ff; }
+    .assinatura-box {
+      margin-top: 16px; padding: 14px; border-radius: 10px;
+      background: rgba(2, 132, 199, 0.12); border: 1px solid rgba(0, 229, 255, 0.35);
+      font-size: 13px; line-height: 1.55; color: #e0f2fe;
+    }
     .info-box {
       background: rgba(3, 10, 24, 0.85); border: 1px solid rgba(30, 58, 95, 0.9);
       border-left: 3px solid #00e5ff; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px;
@@ -2948,14 +2970,62 @@ CLIENTE_PROPOSTA_BODY = """
 {% else %}
   <div class="card">
     <h2>Proposta de Serviços</h2>
-    <div class="info-box"><div class="lbl">Nome / Razão Social</div><div class="val">{{ proposta.cliente }}</div></div>
+
+    <h3 class="sec-prop" style="margin-top:8px;padding-top:4px;border-top:none;">Dados Cadastrais Iniciais</h3>
+    <div class="info-box"><div class="lbl">Nome / Razão Social</div><div class="val">{{ proposta.cliente or cliente.nome_razao or 'Não informado' }}</div></div>
     <div class="info-box"><div class="lbl">Modalidade</div><div class="val">{{ proposta.modulo }}</div></div>
     <div class="info-box"><div class="lbl">Local / Execução</div><div class="val">{{ proposta.local }}</div></div>
     <div class="info-box"><div class="lbl">Prazo</div><div class="val">{{ proposta.prazo_dias }}</div></div>
-    <div class="info-box"><div class="lbl">Investimento Total</div><div class="val" style="font-size:20px;font-weight:800;color:#00e5ff;">{{ proposta.investimento }}</div></div>
-    <div class="info-box"><div class="lbl">Condição de Pagamento</div><div class="val">{{ proposta.pagamento }}</div></div>
+    {% if proposta.calculado_em %}
+      <div class="info-box"><div class="lbl">Orçamento Gerado em</div><div class="val">{{ proposta.calculado_em }}</div></div>
+    {% endif %}
 
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
+    <h3 class="sec-prop">O que está incluso</h3>
+    <ul class="lista-incluso">
+      {% if proposta.sem_campo %}
+        <li>• Consulta e consolidação em fontes públicas e registros lícitos</li>
+        <li>• Sem necessidade de trabalho de campo</li>
+        <li>• Entrega do resultado em até 48 horas</li>
+      {% else %}
+        <li>• Equipe técnica especializada em campo (campana e monitoramento)</li>
+        <li>• Deslocamento operacional completo</li>
+        <li>• Recursos de captação de imagem e registros probatórios</li>
+        <li>• Relatório técnico circunstanciado ao final da operação</li>
+      {% endif %}
+    </ul>
+
+    <h3 class="sec-prop">Investimento e Condições de Pagamento</h3>
+    <div class="info-box">
+      <div class="lbl">Valor Total</div>
+      <div class="val" style="font-size:20px;font-weight:800;color:#00e5ff;">{{ proposta.investimento }}</div>
+    </div>
+    <div class="info-box">
+      <div class="lbl">Condições de Pagamento</div>
+      <div class="val">{{ proposta.pagamento }}</div>
+    </div>
+
+    <h3 class="sec-prop">Por que contratar a A.I.C — Agência de Investigação Charlie</h3>
+    <p style="font-size:13.5px;color:#cbd5e1;line-height:1.55;margin:0 0 12px;">
+      Quando a decisão exige clareza e segurança, improviso custa caro. A A.I.C — Agência de Investigação Charlie atua com cumprimento rigoroso das leis, atuação firme na discrição e foco em evidências objetivas para proteger seus interesses do início ao fim.
+    </p>
+    <div class="pilar-item">
+      <strong>Cumprimento rigoroso das leis:</strong> apuração conduzida dentro da legalidade, com métodos lícitos e ética profissional.
+    </div>
+    <div class="pilar-item">
+      <strong>Atuação firme na discrição:</strong> postura reservada e criteriosa em campo para evitar exposição ou alertas indevidos.
+    </div>
+    <div class="pilar-item">
+      <strong>Provas organizadas e claras:</strong> registros técnicos e relatório circunstanciado prontos para orientar suas próximas decisões.
+    </div>
+
+    <div class="assinatura-box">
+      <div class="lbl" style="margin-bottom:4px;">Assinatura e Dados do Responsável</div>
+      <div style="font-weight:700;color:#f8fafc;">Robert Moises Eduardo da Silva</div>
+      <div>A.I.C — Agência de Investigação Charlie • I.M.: 687906</div>
+      <div>E-mail: charlie.investigacaosp@gmail.com • Telefone/WhatsApp: (19) 99025-6320 • Base: Piracicaba - SP</div>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;">
       <form method="post" action="/c/{{ token }}/aceitar" style="margin:0;">
         <button type="submit" class="btn-acao">Aceitar proposta e acessar formulário</button>
       </form>
@@ -3744,6 +3814,7 @@ def cliente_proposta(token: str):
     miolo = render_template_string(
         CLIENTE_PROPOSTA_BODY,
         token=token,
+        cliente=cliente,
         proposta=cliente.get("proposta"),
         modulos=MODULOS,
         modulo_inicial=modulo_inicial,
@@ -3785,6 +3856,8 @@ def cliente_calcular_proposta(token: str):
 
             if c_real.get("definido_pelo_admin") and c_real.get("proposta"):
                 c_real["proposta"]["cliente"] = nome_razao or c_real["proposta"].get("cliente", "")
+                if not c_real["proposta"].get("calculado_em"):
+                    c_real["proposta"]["calculado_em"] = agora.strftime("%d/%m/%Y %H:%M")
             else:
                 prop = calcular_orcamento_oculto(
                     nome_razao=nome_razao,
