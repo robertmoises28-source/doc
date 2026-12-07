@@ -1545,16 +1545,31 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
         partes_alvo.append(dados["alvo_bem"])
     alvo = " | ".join(partes_alvo) if partes_alvo else "não informado"
 
-    if sem_campo:
-        diarias_ativas = "consulta documental/digital sem trabalho de campo"
-        prazo = "48 horas"
-        carga_diaria = "apuração remota em fontes públicas e registros lícitos"
-    else:
-        diarias_ativas = dados.get("diarias_ativas") or "7 diárias alternadas"
-        prazo = dados.get("prazo_dias") or "20 dias corridos"
-        carga_diaria = dados.get("carga_diaria") or "até 8 horas por turno"
-
+    prazo = dados.get("prazo_dias") or "20 dias corridos"
     foro = dados.get("foro") or "Piracicaba/SP"
+
+    if sem_campo:
+        texto_clausula_2 = (
+            "Os serviços consistirão em consulta e consolidação documental/digital em fontes públicas e "
+            "bases lícitas, sem trabalho de campo, com prazo de entrega de até 48 horas, contados a "
+            "partir da confirmação do pagamento da primeira parcela (sinal) e do fornecimento das "
+            "informações indispensáveis pelo CONTRATANTE.\n"
+            "Parágrafo Primeiro: Ao término da apuração, o CONTRATADO entregará ao CONTRATANTE um "
+            "Relatório Circunstanciado e Factual contendo o registro objetivo das informações obtidas "
+            "licitamente, conforme o art. 9º da Lei nº 13.432/2017."
+        )
+    else:
+        texto_clausula_2 = (
+            f"As diligências serão executadas em dias e horários estratégicos, de acordo com a "
+            f"necessidade técnica da apuração e a rotina do(a) investigado(a), dentro do prazo "
+            f"estipulado e acordado entre as partes de {prazo}, contado a partir da confirmação do "
+            f"pagamento da primeira parcela (sinal) e do fornecimento das informações indispensáveis "
+            f"pelo CONTRATANTE, sem obrigatoriedade de quantidade fixa de dias de atuação nem de "
+            f"horas ou turnos pré-determinados neste contrato.\n"
+            f"Parágrafo Primeiro: Ao término da apuração, o CONTRATADO entregará ao CONTRATANTE um "
+            f"Relatório Circunstanciado e Factual contendo o registro objetivo das informações obtidas "
+            f"licitamente, conforme o art. 9º da Lei nº 13.432/2017."
+        )
 
     valor_num = parse_valor_moeda(str(dados.get("valor_total") or ""))
     if valor_num is not None:
@@ -1589,13 +1604,8 @@ def montar_qualificacao_e_clausulas(dados: dict) -> tuple[str, list[tuple[str, s
             f"zelo profissional na busca dos fatos, sem garantir o desfecho específico desejado pelo CONTRATANTE."
         ),
         (
-            "CLÁUSULA 2ª - DO FORMATO, PRAZO DE ENTREGA E RELATÓRIO",
-            f"Os serviços serão executados no formato ajustado de {diarias_ativas}, dentro do prazo "
-            f"estipulado de {prazo}, com {carga_diaria}, contados a partir da confirmação do pagamento "
-            f"da primeira parcela (sinal) e do fornecimento das informações indispensáveis pelo CONTRATANTE.\n"
-            f"Parágrafo Primeiro: Ao término da apuração, o CONTRATADO entregará ao CONTRATANTE um "
-            f"Relatório Circunstanciado e Factual contendo o registro objetivo das informações obtidas "
-            f"licitamente, conforme o art. 9º da Lei nº 13.432/2017."
+            "CLÁUSULA 2ª - DA DINÂMICA DAS DILIGÊNCIAS, PRAZO E RELATÓRIO",
+            texto_clausula_2,
         ),
         (
             "CLÁUSULA 3ª - DOS HONORÁRIOS, FORMA DE PAGAMENTO E NOTA FISCAL",
