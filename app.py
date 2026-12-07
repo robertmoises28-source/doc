@@ -71,6 +71,9 @@ ALMOCO_DIA = Decimal("45.00")
 TELEFONE_CONTATO_DIGITOS = "19990256320"
 WHATSAPP_AIC_URL = f"https://wa.me/55{TELEFONE_CONTATO_DIGITOS}"
 
+GOOGLE_CSE_API_KEY = os.environ.get("GOOGLE_CSE_API_KEY", "").strip()
+GOOGLE_CSE_CX = os.environ.get("GOOGLE_CSE_CX", "").strip()
+
 CHAVE_PIX_PAGAMENTO = "+5519989317739"
 RECEBEDOR_PIX_NOME = "ROBERT MOISES EDUARDO DA SILVA"
 RECEBEDOR_PIX_CIDADE = "PIRACICABA"
@@ -82,6 +85,7 @@ NOME_COOKIE_ADMIN = "aic_admin_sessao"
 
 ESTADO_LOCK = threading.Lock()
 CACHE_ROTAS: dict[str, dict] = {}
+CACHE_PROSPECCAO: dict[str, list[dict]] = {}
 
 MODULOS_SEM_CAMPO = {
     "Levantamento de Dados",
@@ -536,6 +540,190 @@ def limpar_nome_arquivo(prefixo: str, identificador: str, ext: str = "pdf") -> s
     limpo = re.sub(r"[^A-Za-z0-9_-]+", "_", (identificador or "").strip())[:35].strip("_")
     base = limpo if limpo else prefixo
     return f"{prefixo}_{base}.{ext_limpa}"
+
+
+def _normalizar_whatsapp_br(raw_num: str) -> tuple[str, str] | None:
+    """Retorna (digitos_55_ddd_num, formato_exibicao) se for celular/WhatsApp BR válido."""
+    if not raw_num:
+        return None
+    digitos = re.sub(r"\D", "", str(raw_num))
+    if digitos.startswith("55") and len(digitos) in (12, 13):
+        digitos = digitos[2:]
+    if len(digitos) == 10:
+        ddd = digitos[:2]
+        local = digitos[2:]
+        if local[0] in ("6", "7", "8", "9"):
+            local = "9" + local
+        digitos = ddd + local
+    if len(digitos) != 11:
+        return None
+    ddd = digitos[:2]
+    nono = digitos[2]
+    if nono != "9":
+        return None
+    full_55 = f"55{digitos}"
+    fmt = f"({ddd}) {digitos[2:7]}-{digitos[7:]}"
+    return full_55, fmt
+
+
+def _montar_url_whatsapp_saida(destino_55: str, mensagem: str) -> str:
+    msg_limpa = (mensagem or "").strip()
+    return f"https://wa.me/{destino_55}?text={urllib.parse.quote(msg_limpa)}"
+
+
+def buscar_empresas_whatsapp(ramo: str, cidade: str, uf: str) -> tuple[list[dict], list[str]]:
+    """Busca empresas/escritórios no Google (CSE + web) e OpenStreetMap filtrando quem tem WhatsApp."""
+    ramo_limpo = (ramo or "").strip()
+    cidade_limpa, uf_limpa, _ = _resolver_cidade_e_uf(cidade or "Piracicaba", uf)
+    cidade_limpa = cidade_limpa or "Piracicaba"
+    chave_cache = f"{normalizar_texto(ramo_limpo)}|{normalizar_texto(cidade_limpa)}|{uf_limpa}"
+    if chave_cache in CACHE_PROSPECCAO:
+        return json.loads(json.dumps(CACHE_PROSPECCAO[chave_cache])), ["Cache da sessão"]
+
+    fontes_usadas: list[str] = []
+    candidatos: list[dict] = []
+    dest_lat, dest_lon, _ = _geocodificar_cidade_internet(cidade_limpa, uf_limpa, "")
+
+    if HAS_REQUESTS and requests:
+        # 1. Busca no Google via Custom Search JSON API (se configurado)
+        if GOOGLE_CSE_API_KEY and GOOGLE_CSE_CX:
+            fontes_usadas.append("Google Custom Search API")
+            try:
+                q_google = f'"{ramo_limpo}" "{cidade_limpa}" {uf_limpa} (whatsapp OR wa.me OR "(19)" OR celular OR telefone)'
+                r_g = requests.get(
+                    "https://www.googleapis.com/customsearch/v1",
+                    params={
+                        "key": GOOGLE_CSE_API_KEY,
+                        "cx": GOOGLE_CSE_CX,
+                        "q": q_google,
+                        "num": 10,
+                        "hl": "pt-BR",
+                    },
+                    headers={"User-Agent": "Mozilla/5.0"},
+                    timeout=7,
+                )
+                if r_g.status_code == 200:
+                    for item in (r_g.json().get("items") or []):
+                        titulo = (item.get("title") or "").split(" - ")[0].split(" | ")[0].strip()
+                        snippet = item.get("snippet") or ""
+                        link = item.get("link") or ""
+                        texto_busca = f"{titulo} {snippet} {link}"
+                        matches_tel = re.findall(r"(?:\+?55\s*)?\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4}", texto_busca)
+                        for m_tel in matches_tel:
+                            norm_wpp = _normalizar_whatsapp_br(m_tel)
+                            if norm_wpp:
+                                full_55, tel_fmt = norm_wpp
+                                candidatos.append({
+                                    "nome": titulo or ramo_limpo.title(),
+                                    "whatsapp_full": full_55,
+                                    "whatsapp_fmt": tel_fmt,
+                                    "endereco": f"{cidade_limpa} - {uf_limpa}",
+                                    "fonte": "Google",
+                                    "link": link,
+                                })
+                                break
+            except Exception:
+                pass
+
+        # 2. Complemento de busca web pública estilo Google/DuckDuckGo HTML
+        fontes_usadas.append("Busca Web Pública")
+        try:
+            q_web = f"{ramo_limpo} {cidade_limpa} {uf_limpa} whatsapp telefone"
+            r_w = requests.get(
+                "https://duckduckgo.com/html/",
+                params={"q": q_web},
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=6,
+            )
+            if r_w.status_code == 200:
+                blocos = re.findall(r'class="result__a"[^>]*>(.*?)</a>.*?class="result__snippet"[^>]*>(.*?)</', r_w.text, re.DOTALL)
+                for tit_raw, snip_raw in blocos[:12]:
+                    tit = re.sub(r"<[^>]+>", "", tit_raw).strip()
+                    snip = re.sub(r"<[^>]+>", "", snip_raw).strip()
+                    tit_curto = tit.split(" - ")[0].split(" | ")[0].strip()
+                    matches_tel = re.findall(r"(?:\+?55\s*)?\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4}", f"{tit_curto} {snip}")
+                    for m_tel in matches_tel:
+                        norm_wpp = _normalizar_whatsapp_br(m_tel)
+                        if norm_wpp:
+                            full_55, tel_fmt = norm_wpp
+                            candidatos.append({
+                                "nome": tit_curto or ramo_limpo.title(),
+                                "whatsapp_full": full_55,
+                                "whatsapp_fmt": tel_fmt,
+                                "endereco": f"{cidade_limpa} - {uf_limpa}",
+                                "fonte": "Busca Google/Web",
+                                "link": "",
+                            })
+                            break
+        except Exception:
+            pass
+
+        # 3. Consulta Overpass / OpenStreetMap na região da cidade
+        if dest_lat is not None and dest_lon is not None:
+            fontes_usadas.append("OpenStreetMap / Overpass")
+            try:
+                termo_regex = re.escape(ramo_limpo)
+                overpass_query = f"""
+                [out:json][timeout:8];
+                (
+                  node["name"~"{termo_regex}",i](around:14000,{dest_lat},{dest_lon});
+                  way["name"~"{termo_regex}",i](around:14000,{dest_lat},{dest_lon});
+                  node["amenity"~"{termo_regex}",i](around:14000,{dest_lat},{dest_lon});
+                  node["shop"~"{termo_regex}",i](around:14000,{dest_lat},{dest_lon});
+                  node["office"~"{termo_regex}",i](around:14000,{dest_lat},{dest_lon});
+                );
+                out center 30;
+                """
+                r_osm = requests.post(
+                    "https://overpass-api.de/api/interpreter",
+                    data={"data": overpass_query},
+                    headers={"User-Agent": "AIC_Investigacao_Piracicaba_App/2.3"},
+                    timeout=8,
+                )
+                if r_osm.status_code == 200:
+                    for el in (r_osm.json().get("elements") or []):
+                        tags = el.get("tags") or {}
+                        nome = (tags.get("name") or "").strip()
+                        raw_tel = (
+                            tags.get("contact:whatsapp")
+                            or tags.get("whatsapp")
+                            or tags.get("contact:mobile")
+                            or tags.get("mobile")
+                            or tags.get("contact:phone")
+                            or tags.get("phone")
+                            or ""
+                        )
+                        norm_wpp = _normalizar_whatsapp_br(raw_tel)
+                        if nome and norm_wpp:
+                            full_55, tel_fmt = norm_wpp
+                            rua = tags.get("addr:street") or ""
+                            num = tags.get("addr:housenumber") or ""
+                            bairro_osm = tags.get("addr:suburb") or ""
+                            end_partes = [p for p in [rua, num, bairro_osm, f"{cidade_limpa}-{uf_limpa}"] if p]
+                            candidatos.append({
+                                "nome": nome,
+                                "whatsapp_full": full_55,
+                                "whatsapp_fmt": tel_fmt,
+                                "endereco": ", ".join(end_partes),
+                                "fonte": "OpenStreetMap",
+                                "link": "",
+                            })
+            except Exception:
+                pass
+
+    # Deduplica por número de WhatsApp + nome normalizado
+    unicos: list[dict] = []
+    vistos: set[str] = set()
+    for item in candidatos:
+        chave_dup = f"{item['whatsapp_full']}|{normalizar_texto(item['nome'])}"
+        if chave_dup not in vistos:
+            vistos.add(chave_dup)
+            unicos.append(item)
+
+    if unicos:
+        CACHE_PROSPECCAO[chave_cache] = json.loads(json.dumps(unicos))
+
+    return unicos, fontes_usadas
 
 
 def _tlv(tag: str, valor: str) -> str:
@@ -2236,6 +2424,10 @@ HTML_ADMIN_BASE = """<!doctype html>
       padding: 8px 12px; border-radius: 6px; background: #2a1418; color: #fca5a5;
       border: 1px solid #7f1d1d; font-size: 12px; font-weight: bold; cursor: pointer;
     }
+    .btn-wpp-envio {
+      padding: 9px 14px; border-radius: 6px; background: #128c7e; color: #ffffff;
+      border: 1px solid #25d366; font-size: 13px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-block;
+    }
     .btn-submit {
       width: 100%; padding: 13px; border: none; border-radius: 8px;
       background: #0284c7; color: #fff; font-size: 15px; font-weight: bold; cursor: pointer;
@@ -2338,11 +2530,13 @@ HTML_ADMIN_BASE = """<!doctype html>
       <a class="nav-btn {{ 'ativo' if aba == 'calculadora' else '' }}" href="/admin/calculadora">CALCULADORA</a>
       <a class="nav-btn {{ 'ativo' if aba == 'contratos' else '' }}" href="/admin/contratos">CONTRATOS PDF</a>
       <a class="nav-btn {{ 'ativo' if aba == 'relatorios' else '' }}" href="/admin/relatorios">RELATÓRIOS PDF</a>
+      <a class="nav-btn {{ 'ativo' if aba == 'prospeccao' else '' }}" href="/admin/prospeccao">PROSPECÇÃO</a>
     </aside>
     <main class="main">
       <div class="topbar">
         <div class="topbar-title">A.I.C // SISTEMA UNIFICADO</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="btn-ok" href="/admin/prospeccao">Prospecção</a>
           <a class="btn-ok" href="/admin/calculadora">Calculadora</a>
           <a class="btn-ok" href="/admin/clientes">Acessar área do cliente</a>
           <a class="btn-sec" href="/admin/logout">Sair</a>
@@ -2353,6 +2547,81 @@ HTML_ADMIN_BASE = """<!doctype html>
   </div>
 </body>
 </html>
+"""
+
+ADMIN_PROSPECCAO_BODY = """
+{% if aviso %}
+  <div class="aviso">{{ aviso }}</div>
+{% endif %}
+
+<div class="card">
+  <h3>1. Buscar Empresas / Escritórios com WhatsApp (Google + Bases Públicas)</h3>
+  <form id="form_prospeccao" method="post" action="/admin/prospeccao">
+    <div class="grid-3">
+      <div>
+        <label for="prosp_ramo">O que deseja pesquisar (ex.: escritório de advocacia, sorveteria, mecânica)</label>
+        <input id="prosp_ramo" type="text" name="ramo" value="{{ form_prosp.ramo }}" placeholder="Ex.: escritório de advocacia, sorveteria, mecânica..." required />
+      </div>
+      <div>
+        <label for="prosp_cidade">Cidade</label>
+        <input id="prosp_cidade" type="text" name="cidade" value="{{ form_prosp.cidade }}" placeholder="Ex.: Piracicaba" required />
+      </div>
+      <div>
+        <label for="prosp_uf">Estado (UF)</label>
+        <input id="prosp_uf" type="text" name="uf" value="{{ form_prosp.uf }}" maxlength="2" placeholder="SP" required />
+      </div>
+    </div>
+
+    <div style="margin-top:12px;">
+      <label for="prosp_mensagem">Mensagem para enviar pelo WhatsApp (19990256320)</label>
+      <textarea id="prosp_mensagem" name="mensagem" rows="3">{{ form_prosp.mensagem }}</textarea>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+      <button type="submit" name="acao" value="pesquisar" class="btn-prim">Pesquisar</button>
+      <button type="button" class="btn-sec" onclick="apagarCamposPesquisa()">Apagar pesquisa</button>
+      <button type="submit" name="acao" value="limpar_resultados" class="btn-del">Limpar pesquisa encontrada</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h3>2. Pesquisa Encontrada — Apenas Contatos com WhatsApp ({{ resultados | length }})</h3>
+  {% if resultados %}
+    {% for item in resultados %}
+      <div class="cliente-box">
+        <div class="cliente-topo">
+          <div class="cliente-nome">{{ item.nome }}</div>
+          <span class="btn-sec" style="padding:4px 10px;font-size:11px;">WhatsApp: {{ item.whatsapp_fmt }} | {{ item.fonte }}</span>
+        </div>
+        <div class="meta">
+          Local: {{ item.endereco }} | Envio pelo número A.I.C: <strong>19990256320</strong>
+        </div>
+        <div class="acoes">
+          <a class="btn-wpp-envio" href="{{ item.wpp_url }}" target="_blank" rel="noopener noreferrer">
+            Enviar mensagem (19990256320)
+          </a>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p style="margin:0;font-size:13px;color:#94a3b8;">
+      Nenhuma empresa ou escritório com WhatsApp listado no momento. Preencha os campos acima e clique em <strong>Pesquisar</strong>.
+    </p>
+  {% endif %}
+</div>
+
+<script>
+  function apagarCamposPesquisa() {
+    const ramo = document.getElementById("prosp_ramo");
+    const cidade = document.getElementById("prosp_cidade");
+    const uf = document.getElementById("prosp_uf");
+    if (ramo) ramo.value = "";
+    if (cidade) cidade.value = "";
+    if (uf) uf.value = "SP";
+    if (ramo) ramo.focus();
+  }
+</script>
 """
 
 ADMIN_CALCULADORA_BODY = """
@@ -2548,7 +2817,7 @@ ADMIN_CLIENTES_BODY = """
             Pasta: {{ c.pasta_nome }} — {{ c.nome_razao or 'Aguardando preenchimento do cliente' }}
           </div>
           <span class="btn-sec" style="padding:4px 10px; font-size:11px;">
-            Módulo: {{ c.modulo_pre_selecionado or c.modulo or '-' }} | {{ c.ultima_atualizacao }}
+            Módulo: {{ c.modulo or c.modulo_pre_selecionado or '-' }} | {{ c.ultima_atualizacao }}
           </span>
         </div>
         <div class="meta">
@@ -3365,6 +3634,63 @@ def logout_admin():
     resp = make_response(redirect(url_for("login_admin")))
     resp.delete_cookie(NOME_COOKIE_ADMIN)
     return resp
+
+
+@app.route("/admin/prospeccao", methods=["GET", "POST"])
+@exigir_admin
+def admin_prospeccao():
+    msg_padrao = (
+        "Olá, tudo bem? Sou da A.I.C - Agência de Investigação Charlie (WhatsApp 19990256320). "
+        "Gostaria de apresentar nossos serviços de investigação particular, levantamento e apoio técnico."
+    )
+    form_prosp = {
+        "ramo": "",
+        "cidade": "Piracicaba",
+        "uf": "SP",
+        "mensagem": msg_padrao,
+    }
+    resultados: list[dict] = []
+    aviso = ""
+
+    if request.method == "POST":
+        f = request.form
+        acao = (f.get("acao") or "pesquisar").strip()
+        ramo = (f.get("ramo") or "").strip()
+        cidade = (f.get("cidade") or "").strip()
+        uf = normalizar_uf(f.get("uf") or "SP")
+        mensagem = (f.get("mensagem") or msg_padrao).strip() or msg_padrao
+
+        form_prosp = {
+            "ramo": ramo,
+            "cidade": cidade,
+            "uf": uf,
+            "mensagem": mensagem,
+        }
+
+        if acao == "limpar_resultados":
+            resultados = []
+            aviso = "Pesquisa encontrada limpa."
+        elif ramo and cidade:
+            encontrados, fontes = buscar_empresas_whatsapp(ramo=ramo, cidade=cidade, uf=uf)
+            for r in encontrados:
+                r_copia = dict(r)
+                r_copia["wpp_url"] = _montar_url_whatsapp_saida(r_copia["whatsapp_full"], mensagem)
+                resultados.append(r_copia)
+            fontes_txt = ", ".join(fontes) if fontes else "Google / Bases públicas"
+            aviso = (
+                f"Busca concluída ({fontes_txt}) para '{ramo}' em {cidade}/{uf}: "
+                f"{len(resultados)} contato(s) com WhatsApp encontrado(s). Envio configurado pelo 19990256320."
+            )
+        else:
+            aviso = "Informe o que deseja pesquisar e a cidade."
+
+    corpo = render_template_string(
+        ADMIN_PROSPECCAO_BODY,
+        form_prosp=form_prosp,
+        resultados=resultados,
+        aviso=aviso,
+    )
+    return render_admin_shell("prospeccao", corpo)
 
 
 @app.route("/admin/calculadora", methods=["GET", "POST"])
@@ -4224,7 +4550,13 @@ def cliente_enviar_comprovante(token: str):
 
     dados_pag = _montar_dados_pagamento(cliente, modalidade, parcelas)
     url_wpp = dados_pag["link_comprovante_wpp"]
-    url_retorno = url_for("cliente_pagamento", token=token, modalidade=modalidade, parcelas=parcelas, comp_salvo="1")
+    url_retorno = url_for(
+        "cliente_pagamento",
+        token=token,
+        modalidade=modalidade,
+        parcelas=parcelas,
+        comp_salvo="1",
+    )
 
     html_redir = f"""<!doctype html>
 <html lang="pt-BR">
@@ -4263,8 +4595,8 @@ def cliente_relatorio_pdf(token: str):
         return "<h3>Link inválido ou expirado.</h3>", 404
 
     st = status_relatorio_cliente(cliente)
-    if not st["relatorio_disponivel"] or not cliente.get("relatorio_arquivo"):
-        return "<h3>Relatório ainda não disponível.</h3>", 403
+    if not st["relatorio_disponivel"]:
+        return "<h3>Relatório ainda não liberado ou fora do prazo de disponibilidade.</h3>", 403
 
     caminho_pdf = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], cliente["relatorio_arquivo"])
     if not os.path.exists(caminho_pdf):
@@ -4275,5 +4607,7 @@ def cliente_relatorio_pdf(token: str):
 
 
 if __name__ == "__main__":
-    porta = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=porta)
+    os.makedirs(PASTA_DADOS, exist_ok=True)
+    os.makedirs(PASTA_CLIENTES, exist_ok=True)
+    port = int(os.environ.get("PORT", "8080"))
+    app.run(host="0.0.0.0", port=port, debug=False)
