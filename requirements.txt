@@ -2,3 +2,5 @@ flask
 gunicorn
 reportlab
 Pillow
+requests
+beautifulsoup4
