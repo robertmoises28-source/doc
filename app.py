@@ -1134,6 +1134,7 @@ def calcular_orcamento_oculto(
             "Deslocamento operacional completo",
             "Recursos de captação de imagem e registros probatórios",
             "Relatório técnico circunstanciado ao final da operação",
+            "Emissão de Nota Fiscal  (se necessário)",
         ]
         operacao = "Investigação e Monitoramento de Campo"
 
@@ -2997,10 +2998,11 @@ CLIENTE_PROPOSTA_BODY = """
         <li>• Sem necessidade de trabalho de campo</li>
         <li>• Entrega do resultado em até 48 horas</li>
       {% else %}
-        <li>• Equipe técnica especializada em campo (campana e monitoramento)</li>
-        <li>• Deslocamento operacional completo</li>
-        <li>• Recursos de captação de imagem e registros probatórios</li>
-        <li>• Relatório técnico circunstanciado ao final da operação</li>
+        <li>•Equipe técnica especializada em campo (campana e monitoramento)</li>
+        <li>•Deslocamento operacional completo</li>
+        <li>•Recursos de captação de imagem e registros probatórios</li>
+        <li>•Relatório técnico circunstanciado ao final da operação</li>
+        <li>•Emissão de Nota Fiscal  (se necessário)</li>
       {% endif %}
     </ul>
 
@@ -3464,6 +3466,7 @@ def admin_calculadora():
                             "Deslocamento operacional completo",
                             "Recursos de captação de imagem e registros probatórios",
                             "Relatório técnico circunstanciado ao final da operação",
+                            "Emissão de Nota Fiscal  (se necessário)",
                         ],
                         "calculado_em": agora.strftime("%d/%m/%Y %H:%M"),
                     }
