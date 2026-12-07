@@ -173,6 +173,46 @@ PASSAGENS_REFERENCIA_SP = {
     "SE": Decimal("1580.00"), "TO": Decimal("1480.00"),
 }
 
+CAPITAIS_UF = {
+    "AC": ("Rio Branco", -9.97499, -67.8243),
+    "AL": ("Maceió", -9.66599, -35.735),
+    "AP": ("Macapá", 0.034934, -51.0694),
+    "AM": ("Manaus", -3.11903, -60.0217),
+    "BA": ("Salvador", -12.9714, -38.5014),
+    "CE": ("Fortaleza", -3.71722, -38.5433),
+    "DF": ("Brasília", -15.7939, -47.8828),
+    "ES": ("Vitória", -20.3155, -40.3128),
+    "GO": ("Goiânia", -16.6869, -49.2648),
+    "MA": ("São Luís", -2.53073, -44.3068),
+    "MT": ("Cuiabá", -15.601, -56.0974),
+    "MS": ("Campo Grande", -20.4697, -54.6201),
+    "MG": ("Belo Horizonte", -19.9167, -43.9345),
+    "PA": ("Belém", -1.45502, -48.5024),
+    "PB": ("João Pessoa", -7.1195, -34.845),
+    "PR": ("Curitiba", -25.4284, -49.2733),
+    "PE": ("Recife", -8.04756, -34.877),
+    "PI": ("Teresina", -5.08921, -42.8016),
+    "RJ": ("Rio de Janeiro", -22.9068, -43.1729),
+    "RN": ("Natal", -5.79448, -35.211),
+    "RS": ("Porto Alegre", -30.0346, -51.2177),
+    "RO": ("Porto Velho", -8.76077, -63.9039),
+    "RR": ("Boa Vista", 2.82351, -60.6758),
+    "SC": ("Florianópolis", -27.5954, -48.548),
+    "SP": ("São Paulo", -23.5505, -46.6333),
+    "SE": ("Aracaju", -10.9472, -37.0731),
+    "TO": ("Palmas", -10.2491, -48.3243),
+}
+
+NOMES_PARA_UF = {
+    "acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM",
+    "bahia": "BA", "ceara": "CE", "distrito federal": "DF", "espirito santo": "ES",
+    "goias": "GO", "maranhao": "MA", "mato grosso": "MT", "mato grosso do sul": "MS",
+    "minas gerais": "MG", "para": "PA", "paraiba": "PB", "parana": "PR",
+    "pernambuco": "PE", "piaui": "PI", "rio de janeiro": "RJ", "rio grande do norte": "RN",
+    "rio grande do sul": "RS", "rondonia": "RO", "roraima": "RR", "santa catarina": "SC",
+    "sao paulo": "SP", "sergipe": "SE", "tocantins": "TO",
+}
+
 PRACAS_PEDAGIO_SP = [
     ("Charqueada / Águas de São Pedro (SP-308 / SP-304)", -22.5485, -47.7680, Decimal("7.40")),
     ("Saltinho (SP-308)", -22.8458, -47.6244, Decimal("11.40")),
@@ -407,6 +447,19 @@ def normalizar_uf(uf_raw: str) -> str:
     if m and m.group(1) in mapa_estados:
         return mapa_estados[m.group(1)]
     return uf_raw.strip().upper()[:2] or "SP"
+
+
+def _resolver_cidade_e_uf(cidade: str, uf: str) -> tuple[str, str, bool]:
+    cidade_limpa = (cidade or "").strip()
+    uf_limpa = normalizar_uf(uf)
+    c_norm = normalizar_texto(cidade_limpa)
+
+    if c_norm in NOMES_PARA_UF:
+        uf_corrigida = NOMES_PARA_UF[c_norm]
+        capital_nome, _, _ = CAPITAIS_UF[uf_corrigida]
+        return capital_nome, uf_corrigida, True
+
+    return cidade_limpa, uf_limpa, False
 
 
 def slug_pasta_cliente(nome_razao: str, cliente_id: str) -> str:
@@ -656,19 +709,23 @@ def _consultar_pedagios_web(cidade: str, uf: str) -> tuple[Decimal | None, str]:
 
 
 def _geocodificar_cidade_internet(cidade: str, uf: str, bairro: str) -> tuple[float | None, float | None, str]:
-    cidade_norm = normalizar_texto(cidade)
+    cidade_resolvida, uf_resolvida, era_nome_estado = _resolver_cidade_e_uf(cidade, uf)
+    cidade_norm = normalizar_texto(cidade_resolvida)
     bairro_norm = normalizar_texto(bairro)
 
     if cidade_norm == "piracicaba" and bairro_norm:
         termos = [
-            f"{bairro.strip()}, Piracicaba, {uf}, Brasil",
-            f"Bairro {bairro.strip()}, Piracicaba, {uf}, Brasil",
+            f"{bairro.strip()}, Piracicaba, {uf_resolvida}, Brasil",
+            f"Bairro {bairro.strip()}, Piracicaba, {uf_resolvida}, Brasil",
         ]
     else:
-        termos = [f"{cidade.strip()}, {uf}, Brasil"]
+        termos = [
+            f"{cidade_resolvida}, {uf_resolvida}, Brasil",
+            f"{cidade_resolvida}, Brasil",
+        ]
 
     headers_req = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AIC-Sistema/2.2",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AIC-Sistema/2.3",
         "Accept": "application/json",
     }
 
@@ -688,7 +745,8 @@ def _geocodificar_cidade_internet(cidade: str, uf: str, bairro: str) -> tuple[fl
                         if not pais or "brasil" in pais or "brazil" in pais:
                             coords = (ft.get("geometry") or {}).get("coordinates") or []
                             if len(coords) >= 2:
-                                return float(coords[1]), float(coords[0]), "Photon / OSM"
+                                rotulo = f"Capital ref. {uf_resolvida} (Photon)" if era_nome_estado else "Photon / OSM"
+                                return float(coords[1]), float(coords[0]), rotulo
             except Exception:
                 pass
 
@@ -696,13 +754,14 @@ def _geocodificar_cidade_internet(cidade: str, uf: str, bairro: str) -> tuple[fl
                 r_nom = requests.get(
                     "https://nominatim.openstreetmap.org/search",
                     params={"q": termo, "format": "json", "limit": 1, "countrycodes": "br"},
-                    headers={"User-Agent": "AIC_Investigacao_Piracicaba_App/2.2 (charlie.investigacaosp@gmail.com)"},
+                    headers={"User-Agent": "AIC_Investigacao_Piracicaba_App/2.3 (charlie.investigacaosp@gmail.com)"},
                     timeout=6,
                 )
                 if r_nom.status_code == 200:
                     dados_geo = r_nom.json()
                     if dados_geo:
-                        return float(dados_geo[0]["lat"]), float(dados_geo[0]["lon"]), "Nominatim / OSM"
+                        rotulo = f"Capital ref. {uf_resolvida} (Nominatim)" if era_nome_estado else "Nominatim / OSM"
+                        return float(dados_geo[0]["lat"]), float(dados_geo[0]["lon"]), rotulo
             except Exception:
                 continue
 
@@ -718,12 +777,15 @@ def _geocodificar_cidade_internet(cidade: str, uf: str, bairro: str) -> tuple[fl
         lat, lon = COORDS_CIDADES_REFERENCIA[cidade_norm]
         return lat, lon, "Base Municipal SP"
 
+    if uf_resolvida in CAPITAIS_UF:
+        _, lat_cap, lon_cap = CAPITAIS_UF[uf_resolvida]
+        return lat_cap, lon_cap, f"Referência Estadual ({uf_resolvida})"
+
     return None, None, "Sem coordenadas"
 
 
 def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
-    cidade_limpa = (cidade or "").strip()
-    uf_limpa = normalizar_uf(uf)
+    cidade_limpa, uf_limpa, _ = _resolver_cidade_e_uf(cidade, uf)
     bairro_limpo = (bairro or "").strip()
     cidade_norm = normalizar_texto(cidade_limpa)
 
@@ -769,7 +831,7 @@ def estimar_rota_e_pedagios(cidade: str, uf: str, bairro: str) -> dict:
                 )
                 r_rota = requests.get(
                     osrm_url,
-                    headers={"User-Agent": "Mozilla/5.0 AIC-Sistema/2.2"},
+                    headers={"User-Agent": "Mozilla/5.0 AIC-Sistema/2.3"},
                     timeout=6,
                 )
                 dados_rota = r_rota.json()
@@ -860,8 +922,8 @@ def calcular_detalhado_admin(
     usou_valores_padrao: bool = True,
 ) -> dict:
     modulo_limpo = modulo if modulo in MODULOS else "Investigação Social"
-    cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
-    uf_limpa = normalizar_uf(uf)
+    cidade_limpa, uf_limpa, _ = _resolver_cidade_e_uf(cidade or "Piracicaba", uf)
+    cidade_limpa = cidade_limpa or "Piracicaba"
     bairro_limpo = (bairro or "").strip()
     cidade_norm = normalizar_texto(cidade_limpa)
     prazo_txt = formatar_prazo_dias(prazo_raw)
