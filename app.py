@@ -61,6 +61,7 @@ PASTA_BASE = os.path.dirname(os.path.abspath(__file__))
 PASTA_DADOS = os.environ.get("AIC_DATA_DIR", os.path.join(PASTA_BASE, "data"))
 PASTA_CLIENTES = os.path.join(PASTA_DADOS, "clientes")
 ARQUIVO_ESTADO = os.path.join(PASTA_DADOS, "estado_unificado.json")
+ARQUIVO_CONTATOS_SP = os.path.join(PASTA_DADOS, "contatos_sp_investigacao.json")
 CAMINHO_LOGO = os.path.join(PASTA_BASE, "logo-aic.jpg")
 
 BASE_LAT = -22.6940472
@@ -109,6 +110,36 @@ NOME_COOKIE_ADMIN = "aic_admin_sessao"
 ESTADO_LOCK = threading.Lock()
 CACHE_ROTAS: dict[str, dict] = {}
 CACHE_PROSPECCAO: dict[str, list[dict]] = {}
+
+DDDS_SAO_PAULO = {"11", "12", "13", "14", "15", "16", "17", "18", "19"}
+
+CRITERIOS_SP_INVESTIGACAO = {
+    "advocacia_familia": {
+        "label": "Advocacia — Família / Divórcio / Guarda / Sucessões",
+        "prioridade": "ALTA",
+        "termo_busca": "escritorio advocacia familia divorcio guarda",
+    },
+    "advocacia_trabalhista": {
+        "label": "Advocacia — Trabalhista / Empresarial",
+        "prioridade": "ALTA",
+        "termo_busca": "escritorio advocacia trabalhista empresarial",
+    },
+    "corporativo_rh": {
+        "label": "Empresas — RH / Compliance / Auditoria Interna",
+        "prioridade": "MÉDIA",
+        "termo_busca": "consultoria recursos humanos compliance auditoria",
+    },
+    "logistica_seguros": {
+        "label": "Logística / Transportadoras / Seguradoras / Frota",
+        "prioridade": "ALTA",
+        "termo_busca": "transportadora logistica seguros sinistro",
+    },
+    "localizacao_bens": {
+        "label": "Cobrança / Recuperação de Crédito / Localização",
+        "prioridade": "MÉDIA",
+        "termo_busca": "escritorio cobranca recuperacao credito",
+    },
+}
 
 MODULOS_SEM_CAMPO = {
     "Levantamento de Dados",
@@ -1261,6 +1292,150 @@ def buscar_empresas_whatsapp(ramo: str, cidade: str, uf: str) -> tuple[list[dict
         CACHE_PROSPECCAO[chave_cache] = json.loads(json.dumps(unicos))
 
     return unicos, list(dict.fromkeys(fontes_usadas)), list(dict.fromkeys(diagnosticos))
+
+
+# ==============================================================================
+# SUBPÁGINA DE CONTATOS QUALIFICADOS DO ESTADO DE SÃO PAULO (INVESTIGAÇÃO)
+# ==============================================================================
+
+
+def _eh_contato_sp_valido(cidade: str, uf: str, telefone_raw: str) -> bool:
+    uf_limpa = normalizar_uf(uf or "SP")
+    if uf_limpa != "SP":
+        return False
+    norm = _normalizar_whatsapp_br(telefone_raw or "")
+    if not norm:
+        return False
+    ddd = norm[0][2:4]
+    return ddd in DDDS_SAO_PAULO
+
+
+def carregar_contatos_sp() -> list[dict]:
+    os.makedirs(PASTA_DADOS, exist_ok=True)
+    if not os.path.exists(ARQUIVO_CONTATOS_SP):
+        base_inicial = [
+            {
+                "id": "sp_001",
+                "nome": "Escritório Jurídico Família & Sucessões — Piracicaba",
+                "criterio": "advocacia_familia",
+                "cidade": "Piracicaba",
+                "uf": "SP",
+                "telefone": "+55 (19) 99025-6320",
+                "whatsapp_full": "5519990256320",
+                "email": "",
+                "observacao": "Perfil para apuração conjugal, guarda ou inventário.",
+                "status": "Novo",
+                "criado_em": agora_br().strftime("%d/%m/%Y %H:%M"),
+            },
+            {
+                "id": "sp_002",
+                "nome": "Consultoria Trabalhista & Empresarial — Campinas",
+                "criterio": "advocacia_trabalhista",
+                "cidade": "Campinas",
+                "uf": "SP",
+                "telefone": "+55 (19) 98931-7739",
+                "whatsapp_full": "5519989317739",
+                "email": "",
+                "observacao": "Perfil para diligências trabalhistas, desvio de conduta ou concorrência.",
+                "status": "Novo",
+                "criado_em": agora_br().strftime("%d/%m/%Y %H:%M"),
+            },
+        ]
+        with ESTADO_LOCK:
+            with open(ARQUIVO_CONTATOS_SP, "w", encoding="utf-8") as f:
+                json.dump(base_inicial, f, ensure_ascii=False, indent=2)
+        return base_inicial
+
+    with ESTADO_LOCK:
+        try:
+            with open(ARQUIVO_CONTATOS_SP, "r", encoding="utf-8") as f:
+                dados = json.load(f)
+                if isinstance(dados, list):
+                    return dados
+        except Exception:
+            pass
+    return []
+
+
+def salvar_contatos_sp(contatos: list[dict]) -> None:
+    os.makedirs(PASTA_DADOS, exist_ok=True)
+    with ESTADO_LOCK:
+        with open(ARQUIVO_CONTATOS_SP, "w", encoding="utf-8") as f:
+            json.dump(contatos, f, ensure_ascii=False, indent=2)
+
+
+def adicionar_contato_sp(
+    nome: str,
+    criterio: str,
+    cidade: str,
+    telefone: str,
+    email: str = "",
+    observacao: str = "",
+    status: str = "Novo",
+) -> tuple[bool, str]:
+    nome_limpo = (nome or "").strip()
+    cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
+    criterio_limpo = criterio if criterio in CRITERIOS_SP_INVESTIGACAO else "advocacia_familia"
+    norm = _normalizar_whatsapp_br(telefone or "")
+
+    if not nome_limpo:
+        return False, "Informe o nome do escritório, empresa ou contato."
+    if not norm or norm[0][2:4] not in DDDS_SAO_PAULO:
+        return False, "Informe um telefone válido com DDD de São Paulo (11 a 19)."
+
+    full_55, tel_fmt, _ = norm
+    contatos = carregar_contatos_sp()
+    chave_nova = f"{full_55}|{normalizar_texto(nome_limpo)}"
+    for item in contatos:
+        chave_ex = f"{item.get('whatsapp_full','')}|{normalizar_texto(item.get('nome',''))}"
+        if chave_ex == chave_nova:
+            return False, "Este contato já consta na base de São Paulo."
+
+    novo_item = {
+        "id": secrets.token_hex(5),
+        "nome": nome_limpo[:120],
+        "criterio": criterio_limpo,
+        "cidade": cidade_limpa[:80],
+        "uf": "SP",
+        "telefone": tel_fmt,
+        "whatsapp_full": full_55,
+        "email": (email or "").strip()[:100],
+        "observacao": (observacao or "").strip()[:220],
+        "status": status if status in ("Novo", "Contatado", "Em Negociação", "Convertido") else "Novo",
+        "criado_em": agora_br().strftime("%d/%m/%Y %H:%M"),
+    }
+    contatos.insert(0, novo_item)
+    salvar_contatos_sp(contatos)
+    return True, f"Contato '{novo_item['nome']}' adicionado em {cidade_limpa} - SP."
+
+
+def importar_contatos_sp_da_web(cidade: str, criterio: str) -> tuple[int, str]:
+    cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
+    criterio_limpo = criterio if criterio in CRITERIOS_SP_INVESTIGACAO else "advocacia_familia"
+    info_crit = CRITERIOS_SP_INVESTIGACAO[criterio_limpo]
+    brutos, fontes, _ = buscar_empresas_whatsapp(info_crit["termo_busca"], cidade_limpa, "SP")
+
+    adicionados = 0
+    for b in brutos:
+        ok, _ = adicionar_contato_sp(
+            nome=b.get("nome") or "",
+            criterio=criterio_limpo,
+            cidade=cidade_limpa,
+            telefone=b.get("whatsapp_fmt") or b.get("whatsapp_full") or "",
+            email="",
+            observacao=f"Coletado via {b.get('fonte') or 'web'}",
+            status="Novo",
+        )
+        if ok:
+            adicionados += 1
+
+    fontes_txt = ", ".join(fontes) if fontes else "fontes abertas"
+    return adicionados, f"{adicionados} contato(s) novo(s) importado(s) para {cidade_limpa} - SP ({fontes_txt})."
+
+
+# ==============================================================================
+# PIX, AUTH, ROTAS, CALCULADORA E PDFS
+# ==============================================================================
 
 
 def _tlv(tag: str, valor: str) -> str:
@@ -3244,6 +3419,14 @@ HTML_ADMIN_BASE = """<!doctype html>
     }
     .detalhe-lbl { font-size: 11px; text-transform: uppercase; color: #7dd3fc; font-weight: bold; margin-bottom: 4px; }
     .detalhe-val { font-size: 15px; color: #f8fafc; font-weight: bold; }
+    .badge-alta {
+      color: #34d399; border: 1px solid rgba(52, 211, 153, 0.55); background: rgba(16, 185, 129, 0.12);
+      padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: bold;
+    }
+    .badge-media {
+      color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.55); background: rgba(245, 158, 11, 0.12);
+      padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: bold;
+    }
     .controle-flutuante {
       position: fixed;
       right: 18px;
@@ -3308,11 +3491,13 @@ HTML_ADMIN_BASE = """<!doctype html>
       <a class="nav-btn {{ 'ativo' if aba == 'contratos' else '' }}" href="/admin/contratos">CONTRATOS PDF</a>
       <a class="nav-btn {{ 'ativo' if aba == 'relatorios' else '' }}" href="/admin/relatorios">RELATÓRIOS PDF</a>
       <a class="nav-btn {{ 'ativo' if aba == 'prospeccao' else '' }}" href="/admin/prospeccao">PROSPECÇÃO</a>
+      <a class="nav-btn {{ 'ativo' if aba == 'contatos_sp' else '' }}" href="/admin/contatos-sp">CONTATOS SP (INVESTIGAÇÃO)</a>
     </aside>
     <main class="main">
       <div class="topbar">
         <div class="topbar-title">A.I.C // SISTEMA UNIFICADO</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="btn-ok" href="/admin/contatos-sp">Contatos SP</a>
           <a class="btn-ok" href="/admin/lista-clientes">Lista de clientes</a>
           <a class="btn-ok" href="/admin/prospeccao">Prospecção</a>
           <a class="btn-ok" href="/admin/calculadora">Calculadora</a>
@@ -3325,6 +3510,160 @@ HTML_ADMIN_BASE = """<!doctype html>
   </div>
 </body>
 </html>
+"""
+
+ADMIN_CONTATOS_SP_BODY = """
+{% if aviso %}
+  <div class="aviso">{{ aviso }}</div>
+{% endif %}
+
+<div class="card">
+  <h3>1. Filtrar Contatos Qualificados — Estado de São Paulo (Investigação Particular)</h3>
+  <form method="get" action="/admin/contatos-sp">
+    <div class="grid-3">
+      <div>
+        <label for="filtro_cidade_sp">Cidade ou DDD em SP (ex.: Piracicaba, Campinas, 19, 11)</label>
+        <input id="filtro_cidade_sp" type="text" name="cidade" value="{{ filtro_cidade }}" placeholder="Todas as cidades de SP" />
+      </div>
+      <div>
+        <label for="filtro_criterio_sp">Critério para Investigação Particular</label>
+        <select id="filtro_criterio_sp" name="criterio">
+          <option value="">Todos os critérios qualificados</option>
+          {% for chave, info in criterios.items() %}
+            <option value="{{ chave }}" {{ 'selected' if filtro_criterio == chave else '' }}>{{ info.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="filtro_status_sp">Status de Abordagem</label>
+        <select id="filtro_status_sp" name="status">
+          <option value="">Todos os status</option>
+          {% for st in ['Novo', 'Contatado', 'Em Negociação', 'Convertido'] %}
+            <option value="{{ st }}" {{ 'selected' if filtro_status == st else '' }}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
+      <button type="submit" class="btn-prim">Filtrar Contatos SP</button>
+      <a class="btn-sec" href="/admin/contatos-sp">Limpar filtros</a>
+    </div>
+  </form>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>2. Cadastrar Contato Qualificado em SP</h3>
+    <form method="post" action="/admin/contatos-sp">
+      <input type="hidden" name="acao" value="adicionar" />
+      <label for="sp_nome">Nome do Escritório / Empresa / Contato *</label>
+      <input id="sp_nome" type="text" name="nome" placeholder="Ex.: Oliveira & Silva Advocacia" required style="margin-bottom:10px;" />
+
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div>
+          <label for="sp_criterio">Critério de Investigação *</label>
+          <select id="sp_criterio" name="criterio">
+            {% for chave, info in criterios.items() %}
+              <option value="{{ chave }}">{{ info.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="sp_cidade">Cidade em SP *</label>
+          <input id="sp_cidade" type="text" name="cidade" value="Piracicaba" required />
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div>
+          <label for="sp_telefone">Telefone / WhatsApp (DDD SP) *</label>
+          <input id="sp_telefone" type="text" name="telefone" placeholder="(19) 99999-9999" required />
+        </div>
+        <div>
+          <label for="sp_email">E-mail (opcional)</label>
+          <input id="sp_email" type="email" name="email" placeholder="contato@escritorio.com.br" />
+        </div>
+      </div>
+
+      <label for="sp_obs">Observação do Critério / Demanda</label>
+      <input id="sp_obs" type="text" name="observacao" placeholder="Ex.: Atua em ações trabalhistas e de família" style="margin-bottom:12px;" />
+
+      <button type="submit" class="btn-prim" style="width:100%;">Salvar na Base SP</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>3. Buscar na Web e Adicionar à Base SP</h3>
+    <p style="font-size:12.5px;color:#cbd5e1;margin:0 0 12px;">
+      Consulta fontes abertas para uma cidade de <strong>São Paulo</strong> dentro do critério selecionado e grava os contatos válidos (DDD 11–19) na subpágina.
+    </p>
+    <form method="post" action="/admin/contatos-sp">
+      <input type="hidden" name="acao" value="importar_web" />
+      <label for="imp_cidade_sp">Cidade do Estado de São Paulo *</label>
+      <input id="imp_cidade_sp" type="text" name="cidade_import" value="{{ filtro_cidade or 'Piracicaba' }}" required style="margin-bottom:10px;" />
+
+      <label for="imp_criterio_sp">Critério de Investigação Particular *</label>
+      <select id="imp_criterio_sp" name="criterio_import" style="margin-bottom:12px;">
+        {% for chave, info in criterios.items() %}
+          <option value="{{ chave }}" {{ 'selected' if filtro_criterio == chave else '' }}>{{ info.label }}</option>
+        {% endfor %}
+      </select>
+
+      <button type="submit" class="btn-ok" style="width:100%;">Buscar na Web e Importar para SP</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h3>4. Contatos Encontrados em São Paulo — Critérios de Investigação ({{ contatos | length }})</h3>
+  {% if contatos %}
+    {% for item in contatos %}
+      <div class="cliente-box">
+        <div class="cliente-topo">
+          <div class="cliente-nome">{{ item.nome }}</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span class="{{ 'badge-alta' if item.prioridade == 'ALTA' else 'badge-media' }}">
+              Aderência: {{ item.prioridade }}
+            </span>
+            <span class="btn-sec" style="padding:4px 10px;font-size:11px;">
+              {{ item.cidade }} - SP | Status: {{ item.status }}
+            </span>
+          </div>
+        </div>
+        <div class="meta">
+          <strong>Critério:</strong> {{ item.criterio_label }}<br>
+          <strong>Telefone/WhatsApp:</strong> {{ item.telefone }}
+          {% if item.email %} | <strong>E-mail:</strong> {{ item.email }}{% endif %}
+          {% if item.observacao %} | <strong>Obs.:</strong> {{ item.observacao }}{% endif %}
+        </div>
+        <div class="acoes">
+          <a class="btn-wpp-envio" href="{{ item.wpp_url }}" target="_blank" rel="noopener noreferrer">
+            Chamar no WhatsApp
+          </a>
+          <form method="post" action="/admin/contatos-sp" style="display:flex;gap:6px;align-items:center;margin:0;">
+            <input type="hidden" name="acao" value="atualizar_status" />
+            <input type="hidden" name="contato_id" value="{{ item.id }}" />
+            <select name="novo_status" style="width:auto;padding:7px 9px;font-size:12px;">
+              {% for st in ['Novo', 'Contatado', 'Em Negociação', 'Convertido'] %}
+                <option value="{{ st }}" {{ 'selected' if item.status == st else '' }}>{{ st }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="btn-sec" style="padding:7px 11px;font-size:12px;">Salvar status</button>
+          </form>
+          <form method="post" action="/admin/contatos-sp" style="margin:0;">
+            <input type="hidden" name="acao" value="excluir" />
+            <input type="hidden" name="contato_id" value="{{ item.id }}" />
+            <button type="submit" class="btn-del">Excluir</button>
+          </form>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p style="margin:0;font-size:13px;color:#94a3b8;">
+      Nenhum contato em São Paulo corresponde aos filtros atuais. Cadastre manualmente ou use a importação por cidade acima.
+    </p>
+  {% endif %}
+</div>
 """
 
 ADMIN_LISTA_CLIENTES_BODY = """
@@ -4183,46 +4522,27 @@ CLIENTE_PROPOSTA_BODY = """
 
     <h3 class="sec-prop">O que está incluso</h3>
     <ul class="lista-incluso">
-      {% if proposta.sem_campo %}
-        <li>• Consulta e consolidação em fontes públicas e registros lícitos</li>
-        <li>• Sem necessidade de trabalho de campo</li>
-        <li>• Entrega do resultado em até 48 horas</li>
-      {% else %}
-        <li>•Equipe técnica especializada em campo (campana e monitoramento)</li>
-        <li>•Deslocamento operacional completo</li>
-        <li>•Recursos de captação de imagem e registros probatórios</li>
-        <li>•Relatório técnico circunstanciado ao final da operação</li>
-        <li>•Emissão de Nota Fiscal  (se necessário)</li>
-      {% endif %}
+      {% for item in proposta.incluso %}
+        <li>• {{ item }}</li>
+      {% endfor %}
     </ul>
 
     <h3 class="sec-prop">Investimento e Condições de Pagamento</h3>
     {% if proposta.desconto_aplicado %}
       <div class="info-box">
-        <div class="lbl">Valor Real</div>
-        <div class="val">{{ proposta.valor_real_fmt }}</div>
+        <div class="lbl">Valor Original</div>
+        <div class="val" style="text-decoration:line-through;color:#94a3b8;">{{ proposta.valor_real_fmt }}</div>
       </div>
       <div class="info-box">
-        <div class="lbl">30% de Desconto (Campanha de Dezembro)</div>
-        <div class="val" style="color:#38bdf8;font-weight:700;">- {{ proposta.valor_desconto_fmt }}</div>
-      </div>
-      <div class="info-box">
-        <div class="lbl">Valor Final com Desconto</div>
-        <div class="val" style="font-size:20px;font-weight:800;color:#00e5ff;">{{ proposta.investimento }}</div>
-      </div>
-    {% else %}
-      <div class="info-box">
-        <div class="lbl">Valor Total</div>
-        <div class="val" style="font-size:20px;font-weight:800;color:#00e5ff;">{{ proposta.investimento }}</div>
+        <div class="lbl">Desconto de Fim de Ano ({{ proposta.percentual_desconto }}%)</div>
+        <div class="val" style="color:#4ade80;">-{{ proposta.valor_desconto_fmt }}</div>
       </div>
     {% endif %}
-    <div class="info-box">
-      <div class="lbl">Condições de Pagamento</div>
-      <div class="val">{{ proposta.pagamento }}</div>
-    </div>
+    <div class="info-box"><div class="lbl">Valor Total</div><div class="val" style="color:#00e5ff;font-size:18px;font-weight:800;">{{ proposta.investimento }}</div></div>
+    <div class="info-box"><div class="lbl">Condições de Pagamento</div><div class="val">{{ proposta.pagamento }}</div></div>
 
     <h3 class="sec-prop">Por que contratar a A.I.C — Agência de Investigação Charlie</h3>
-    <p style="font-size:13.5px;color:#cbd5e1;line-height:1.55;margin:0 0 12px;">
+    <p style="font-size:14px;line-height:1.55;color:#e2f1ff;margin:0 0 12px;">
       Quando a decisão exige clareza e segurança, improviso custa caro. A A.I.C — Agência de Investigação Charlie atua com cumprimento rigoroso das leis, atuação firme na discrição e foco em evidências objetivas para proteger seus interesses do início ao fim.
     </p>
     <div class="pilar-item">
@@ -4236,19 +4556,21 @@ CLIENTE_PROPOSTA_BODY = """
     </div>
 
     <div class="assinatura-box">
-      <div class="lbl" style="margin-bottom:4px;">Assinatura e Dados do Responsável</div>
-      <div style="font-weight:700;color:#f8fafc;">Robert Moises Eduardo da Silva</div>
-      <div>A.I.C — Agência de Investigação Charlie • I.M.: 687906</div>
-      <div>E-mail: charlie.investigacaosp@gmail.com • Telefone/WhatsApp: (19) 99025-6320 • Base: Piracicaba - SP</div>
+      <strong>Robert Moises Eduardo da Silva</strong><br>
+      A.I.C — Agência de Investigação Charlie  |  I.M.: 687906<br>
+      E-mail: charlie.investigacaosp@gmail.com  |  Telefone/WhatsApp: (19) 99025-6320  |  Base: Piracicaba - SP
     </div>
 
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;">
-      <form method="post" action="/c/{{ token }}/aceitar" style="margin:0;">
-        <button type="submit" class="btn-acao">Aceitar proposta e acessar formulário</button>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
+      <a class="btn-sec" href="/c/{{ token }}/proposta.pdf" target="_blank">Baixar Proposta em PDF</a>
+      {% if not cliente.definido_pelo_admin %}
+        <form method="post" action="/c/{{ token }}/limpar-orcamento" style="margin:0;">
+          <button type="submit" class="btn-sec">Alterar dados do orçamento</button>
+        </form>
+      {% endif %}
+      <form method="post" action="/c/{{ token }}/aceitar-proposta" style="margin:0;">
+        <button type="submit" class="btn-acao">Aceitar proposta e preencher dados</button>
       </form>
-      <a class="btn-acao" href="/c/{{ token }}/proposta.pdf">BAIXAR PDF</a>
-      <a class="btn-sec" href="/c/{{ token }}/contrato">Acessar contrato</a>
-      <a class="btn-sec" href="/c/{{ token }}/relatorio">Acessar relatório</a>
     </div>
   </div>
 {% endif %}
@@ -4256,313 +4578,180 @@ CLIENTE_PROPOSTA_BODY = """
 
 CLIENTE_FORMULARIO_BODY = """
 <div class="card">
-  <h2>Formulário do Contratante e Dados do Investigado</h2>
+  <h2>Etapa 2 — Dados para o Contrato</h2>
   <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
-    {% if sem_campo %}
-      Para <strong>{{ modulo_atual }}</strong> (sem trabalho de campo, 48 horas), apenas o <strong>Nome completo</strong> do investigado é obrigatório; <strong>Telefone</strong> e <strong>CPF</strong> são opcionais.
-    {% endif %}
-    Após gerar o contrato, os dados deste formulário serão excluídos do servidor para sua proteção.
+    Preencha seus dados cadastrais e as informações do investigado para gerar o contrato em PDF. Assim que o contrato for gerado, os dados deste formulário serão apagados do sistema.
   </p>
-  <form method="post" action="/c/{{ token }}/formulario">
+  <form method="post" action="/c/{{ token }}/gerar-contrato">
     <div class="grid-2">
-      <div><label>Seu Nome Completo / Razão Social</label><input type="text" name="razao_social" value="{{ proposta.cliente if proposta else '' }}" required /></div>
-      <div><label>Seu CNPJ / CPF</label><input type="text" name="cnpj_cpf" required /></div>
-      <div><label>Inscrição Estadual (se aplicável)</label><input type="text" name="inscricao_estadual" /></div>
-      <div><label>Seu Endereço / Logradouro e Nº</label><input type="text" name="logradouro" required /></div>
-      <div><label>Seu Bairro</label><input type="text" name="bairro" value="{{ proposta.bairro if proposta else '' }}" required /></div>
-      <div><label>Sua Cidade / UF</label><input type="text" name="cidade_uf" value="{{ proposta.local if proposta else 'Piracicaba/SP' }}" required /></div>
-      <div><label>Seu CEP</label><input type="text" name="cep" /></div>
-      <div><label>Seu Telefone / WhatsApp</label><input type="text" name="telefone" required /></div>
-      <div><label>Seu E-mail</label><input type="email" name="email" required /></div>
-      <div><label>Representante Legal (se PJ)</label><input type="text" name="rep_nome" /></div>
+      <div><label>Nome Completo ou Razão Social *</label><input type="text" name="razao_social" value="{{ cliente.nome_razao }}" required /></div>
+      <div><label>CPF / CNPJ *</label><input type="text" name="cnpj_cpf" required /></div>
+      <div><label>Telefone / WhatsApp *</label><input type="text" name="telefone" required /></div>
+      <div><label>E-mail *</label><input type="email" name="email" required /></div>
+      <div><label>Endereço Completo *</label><input type="text" name="logradouro" required /></div>
+      <div><label>Bairro *</label><input type="text" name="bairro" value="{{ cliente.proposta.bairro if cliente.proposta else '' }}" required /></div>
+      <div><label>Cidade / UF *</label><input type="text" name="cidade_uf" value="{{ (cliente.proposta.cidade ~ '/' ~ cliente.proposta.uf) if cliente.proposta else 'Piracicaba/SP' }}" required /></div>
+      <div><label>CEP *</label><input type="text" name="cep" required /></div>
     </div>
 
-    <div style="margin-top:16px;padding-top:14px;border-top:1px solid #1e3a5f;">
-      <h2 style="margin-bottom:10px;">Informações do Investigado</h2>
-      <div class="grid-3">
-        <div>
-          <label>Nome Completo do Investigado *</label>
-          <input type="text" name="investigado_nome" required />
-        </div>
-        <div>
-          <label>Telefone do Investigado (opcional)</label>
-          <input type="text" name="investigado_telefone" placeholder="Opcional" />
-        </div>
-        <div>
-          <label>CPF do Investigado (opcional)</label>
-          <input type="text" name="investigado_cpf" placeholder="Opcional" />
-        </div>
-      </div>
+    <div class="grid-3" style="margin-top:12px;">
+      <div><label>Nome Completo do Investigado *</label><input type="text" name="investigado_nome" required /></div>
+      <div><label>Telefone do Investigado (opcional)</label><input type="text" name="investigado_telefone" placeholder="Opcional" /></div>
+      <div><label>CPF do Investigado (opcional)</label><input type="text" name="investigado_cpf" placeholder="Opcional" /></div>
     </div>
 
-    <button type="submit" class="btn-calc">Gerar contrato</button>
+    <button type="submit" class="btn-calc">Gerar contrato e avançar para assinatura</button>
   </form>
 </div>
 """
 
-CLIENTE_CONTRATO_BODY = """
-{% if lembrete_assinatura %}
+CLIENTE_POS_CONTRATO_BODY = """
+{% if not cliente.contrato_assinado_arquivo %}
   <div class="alerta-lembrete">
-    <strong>Lembrete importante:</strong> Baixe o contrato em PDF, assine e envie via WhatsApp para a <strong>A.I.C</strong>.
+    <strong>Atenção:</strong> Baixe o contrato em PDF, assine e envie o <strong>PDF assinado</strong> junto com o <strong>comprovante do Pix de 50%</strong> ({{ sinal_fmt }}) para a chave <strong>+5519989317739</strong>.
   </div>
-{% endif %}
-
-{% if aviso_contrato %}
-  <div class="alerta-lembrete">{{ aviso_contrato }}</div>
-{% endif %}
-
-<div class="card">
-  <h2>Contrato de Prestação de Serviços</h2>
-  {% if contrato_gerado %}
-    <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
-      Contrato gerado. Os dados do formulário foram removidos do servidor, mantendo apenas o orçamento e o acompanhamento do caso.
-    </p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-      <a class="btn-acao" href="/c/{{ token }}/contrato.pdf">Gerar contrato em PDF</a>
-      <a class="btn-acao" href="/c/{{ token }}/pagamento">Pagar</a>
-      <button type="button" class="btn-wpp-aic" onclick="abrirPainelContratoAssinado()">Salvar PDF assinado</button>
-      <a class="btn-sec" href="/c/{{ token }}/relatorio">Acessar relatório</a>
-      <a class="btn-sec" href="/c/{{ token }}">Voltar à proposta</a>
-    </div>
-
-    <div id="painel_envio_assinado" style="display:{{ 'block' if cliente.contrato_assinado_arquivo else 'none' }};margin-top:16px;padding:14px;border-radius:8px;background:#040d1e;border:1px solid #1e3a5f;">
-      <form method="post" action="/c/{{ token }}/contrato-assinado" enctype="multipart/form-data">
-        <label for="arquivo_contrato_assinado">Selecionar contrato assinado (PDF)</label>
-        <input id="arquivo_contrato_assinado" type="file" name="arquivo_contrato_assinado" accept="application/pdf,.pdf" required style="margin-bottom:10px;" />
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-          <button type="submit" class="btn-acao">Salvar PDF assinado e enviar WhatsApp</button>
-          <a class="btn-wpp-aic" href="{{ link_wpp_contrato }}" target="_blank" rel="noopener noreferrer">
-            Abrir WhatsApp da A.I.C
-          </a>
-        </div>
-      </form>
-      {% if cliente.contrato_assinado_arquivo %}
-        <div style="margin-top:10px;font-size:12.5px;color:#7dd3fc;">
-          PDF assinado salvo na pasta do cliente: <strong>{{ cliente.contrato_assinado_arquivo }}</strong> ({{ cliente.contrato_assinado_em }}).
-        </div>
-      {% else %}
-        <div style="margin-top:10px;font-size:12px;color:#94a3b8;">
-          Salva o PDF assinado na pasta do cliente, dispara a mensagem no WhatsApp e libera o download na área do administrador.
-        </div>
-      {% endif %}
-    </div>
-  {% else %}
-    <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
-      Preencha o formulário para gerar o contrato.
-    </p>
-    <a class="btn-acao" href="/c/{{ token }}/formulario">Ir para o formulário</a>
-  {% endif %}
-</div>
-
-<script>
-  function abrirPainelContratoAssinado() {
-    const painel = document.getElementById("painel_envio_assinado");
-    const inp = document.getElementById("arquivo_contrato_assinado");
-    if (painel) painel.style.display = "block";
-    if (inp) inp.focus();
-  }
-</script>
-"""
-
-CLIENTE_PAGAMENTO_BODY = """
-{% if aviso_pagamento %}
-  <div class="alerta-lembrete">{{ aviso_pagamento }}</div>
-{% endif %}
-
-<div class="card">
-  <h2>Pagamento — PIX</h2>
-  <div class="info-box">
-    <div class="lbl">Cliente / Razão Social</div>
-    <div class="val">{{ cliente.nome_razao or 'Cliente' }}</div>
+  <div class="card">
+    <h2>1. Baixar Contrato em PDF</h2>
+    <a class="btn-acao" href="/c/{{ token }}/contrato.pdf" target="_blank">Baixar Contrato em PDF</a>
   </div>
-  <div class="info-box">
-    <div class="lbl">Valor Total do Orçamento</div>
-    <div class="val" style="font-size:18px;font-weight:800;color:#00e5ff;">{{ valor_total_fmt }}</div>
+  <div class="card">
+    <h2>2. Pagamento via Pix (50% de Sinal: {{ sinal_fmt }})</h2>
+    <p style="font-size:13px;color:#cbd5e1;margin:0 0 8px;">Chave Pix (Celular): <strong>+5519989317739</strong> | Recebedor: <strong>ROBERT MOISES EDUARDO DA SILVA</strong></p>
+    <label>Pix Copia e Cola ({{ sinal_fmt }})</label>
+    <input type="text" value="{{ pix_copia_cola }}" readonly />
   </div>
-  <div class="info-box">
-    <div class="lbl">Chave PIX e Favorecido</div>
-    <div class="val">{{ chave_pix }} — {{ favorecido_pix }}</div>
-  </div>
-
-  <form method="post" action="/c/{{ token }}/pagamento" style="margin-top:14px;">
-    <input type="hidden" name="acao_pag" value="gerar_pix" />
-    <div class="grid-2">
-      <div>
-        <label for="modalidade_pag">Modalidade de pagamento</label>
-        <select id="modalidade_pag" name="modalidade" onchange="toggleParcelas()">
-          <option value="50_50" {{ 'selected' if modalidade == '50_50' else '' }}>50/50% (padrão — 2 vezes)</option>
-          <option value="parcelado" {{ 'selected' if modalidade == 'parcelado' else '' }}>Parcelado (valor total pelo banco do cliente)</option>
-        </select>
+  <div class="card">
+    <h2>3. Enviar Contrato Assinado (PDF) e Comprovante do Pix</h2>
+    {% if erro_envio %}<p style="color:#fca5a5;font-size:13px;">{{ erro_envio }}</p>{% endif %}
+    <form method="post" action="/c/{{ token }}/enviar-documentos" enctype="multipart/form-data">
+      <div class="grid-2">
+        <div><label>Contrato Assinado (PDF) *</label><input type="file" name="contrato_assinado" accept="application/pdf,.pdf" required /></div>
+        <div><label>Comprovante do Pix *</label><input type="file" name="comprovante_pix" accept="image/*,application/pdf,.pdf" required /></div>
       </div>
-      <div id="box_parcelas" style="{{ 'display:none;' if modalidade == '50_50' else '' }}">
-        <label for="qtd_parcelas">Número de parcelas (referência com o seu banco)</label>
-        <select id="qtd_parcelas" name="parcelas">
-          {% for n in range(2, 13) %}
-            <option value="{{ n }}" {{ 'selected' if n == parcelas else '' }}>{{ n }}x no banco do cliente</option>
-          {% endfor %}
-        </select>
-      </div>
-    </div>
-    <button type="submit" class="btn-calc">Gerar código PIX</button>
-  </form>
-</div>
-
-<div class="card">
-  <h2>Código PIX Copia e Cola</h2>
-  <div class="info-box">
-    <div class="lbl">Resumo selecionado</div>
-    <div class="val">{{ descricao_plano }} — Valor do PIX: <strong>{{ valor_parcela_fmt }}</strong></div>
-  </div>
-
-  <label for="pix_code_box">Código PIX</label>
-  <input id="pix_code_box" type="text" value="{{ codigo_pix }}" readonly style="margin-bottom:12px;" />
-
-  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-    <button type="button" class="btn-acao" onclick="copiarCodigoPix()">Copiar código PIX</button>
-    <button type="button" class="btn-wpp-aic" onclick="abrirPainelComprovante()">Salvar comprovante</button>
-    <a class="btn-sec" href="/c/{{ token }}/contrato">Voltar ao contrato</a>
-  </div>
-  <div id="status_pix_copiado" style="margin-top:10px;font-size:12.5px;color:#7dd3fc;"></div>
-
-  <div id="painel_comprovante" style="display:{{ 'block' if cliente.comprovante_arquivo or aviso_pagamento else 'none' }};margin-top:16px;padding:14px;border-radius:8px;background:#040d1e;border:1px solid #1e3a5f;">
-    <form method="post" action="/c/{{ token }}/comprovante" enctype="multipart/form-data">
-      <input type="hidden" name="modalidade" value="{{ modalidade }}" />
-      <input type="hidden" name="parcelas" value="{{ parcelas }}" />
-      <label for="arquivo_comprovante_file">Selecionar comprovante de pagamento (PDF ou Imagem)</label>
-      <input id="arquivo_comprovante_file" type="file" name="arquivo_comprovante" accept="application/pdf,.pdf,image/*" required style="margin-bottom:10px;" />
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-        <button type="submit" class="btn-acao">Salvar comprovante e enviar WhatsApp</button>
-        <a class="btn-wpp-aic" href="{{ link_comprovante_wpp }}" target="_blank" rel="noopener noreferrer">
-          Abrir WhatsApp da A.I.C
-        </a>
-      </div>
+      <button type="submit" class="btn-calc">Enviar contrato assinado e comprovante</button>
     </form>
-    {% if cliente.comprovante_arquivo %}
-      <div style="margin-top:10px;font-size:12.5px;color:#7dd3fc;">
-        Comprovante salvo na pasta do cliente: <strong>{{ cliente.comprovante_arquivo }}</strong> ({{ cliente.comprovante_em }}).
-      </div>
-    {% else %}
-      <div style="margin-top:10px;font-size:12px;color:#94a3b8;">
-        Salva o comprovante na pasta do cliente, dispara a mensagem no WhatsApp e libera o download na área do administrador.
-      </div>
-    {% endif %}
   </div>
-</div>
-
-<script>
-  function toggleParcelas() {
-    const sel = document.getElementById("modalidade_pag");
-    const box = document.getElementById("box_parcelas");
-    if (!sel || !box) return;
-    box.style.display = sel.value === "parcelado" ? "block" : "none";
-  }
-
-  function copiarCodigoPix() {
-    const inp = document.getElementById("pix_code_box");
-    const st = document.getElementById("status_pix_copiado");
-    if (!inp) return;
-    navigator.clipboard.writeText(inp.value).catch(() => {
-      inp.select();
-      document.execCommand("copy");
-    });
-    if (st) st.textContent = "Código PIX copiado.";
-  }
-
-  function abrirPainelComprovante() {
-    const painel = document.getElementById("painel_comprovante");
-    const inp = document.getElementById("arquivo_comprovante_file");
-    if (painel) painel.style.display = "block";
-    if (inp) inp.focus();
-  }
-</script>
+{% else %}
+  <div class="card">
+    <h2>Contrato Assinado e Comprovante Recebidos</h2>
+    <p style="font-size:14px;color:#e2f1ff;">
+      Contrato assinado: <strong>{{ cliente.contrato_assinado_arquivo }}</strong> ({{ cliente.contrato_assinado_em }})<br>
+      Comprovante: <strong>{{ cliente.comprovante_arquivo }}</strong> ({{ cliente.comprovante_em }})
+    </p>
+    <p style="font-size:13px;color:#94a3b8;">
+      Prazo do caso: <strong>{{ st_rel.prazo_label }}</strong>. Quando o relatório for postado, ele ficará disponível aqui por 7 dias.
+    </p>
+    <a class="btn-sec" href="/c/{{ token }}/relatorio">Verificar status do relatório</a>
+  </div>
+{% endif %}
 """
 
 CLIENTE_RELATORIO_BODY = """
 <div class="card">
   <h2>Relatório do Caso</h2>
-  <div class="info-box">
-    <div class="lbl">Prazo informado</div>
-    <div class="val">{{ status_rel.prazo_label }} (Liberação após prazo: {{ status_rel.data_liberacao_prevista }})</div>
-  </div>
-
-  {% if not status_rel.prazo_cumprido %}
-    <p style="font-size:14px;color:#bae6fd;">
-      {% if status_rel.sem_campo %}
-        O resultado estará disponível após o prazo de 48 horas. Faltam aproximadamente <strong>{{ status_rel.horas_restantes }}</strong> hora(s).
-      {% else %}
-        O relatório estará disponível após os dias corridos do prazo. Faltam <strong>{{ status_rel.dias_restantes_prazo }}</strong> dia(s).
-      {% endif %}
+  <p style="font-size:13px;color:#cbd5e1;">
+    Prazo: <strong>{{ st_rel.prazo_label }}</strong> | Liberação prevista: <strong>{{ st_rel.data_liberacao_prevista }}</strong>
+  </p>
+  {% if st_rel.relatorio_disponivel %}
+    <p style="font-size:14px;color:#7dd3fc;">
+      Relatório disponível para download. Restam <strong>{{ st_rel.dias_restantes_7d }} dia(s)</strong> antes da exclusão definitiva da pasta ({{ st_rel.expira_em }}).
     </p>
-  {% elif not status_rel.tem_arquivo_relatorio %}
-    <p style="font-size:14px;color:#bae6fd;">
-      Prazo concluído. O relatório em PDF ainda está sendo finalizado e postado pela A.I.C.
+    <a class="btn-acao" href="/c/{{ token }}/baixar-relatorio">Baixar Relatório em PDF</a>
+  {% elif st_rel.tem_arquivo_relatorio and not st_rel.prazo_cumprido %}
+    <p style="font-size:14px;color:#fde68a;">
+      Relatório anexado, aguardando o cumprimento do prazo de <strong>{{ st_rel.prazo_label }}</strong> (faltam ~<strong>{{ st_rel.horas_restantes }}h</strong>).
     </p>
   {% else %}
-    <p style="font-size:14px;color:#e0f2fe;">
-      Relatório disponível para download em PDF até <strong>{{ cliente.expira_em }}</strong> ({{ status_rel.dias_restantes_7d }} dia(s) restantes antes da exclusão automática dos dados).
+    <p style="font-size:14px;color:#94a3b8;">
+      O relatório ainda não foi postado pela agência.
     </p>
-    <a class="btn-acao" href="/c/{{ token }}/relatorio.pdf">BAIXAR RELATÓRIO EM PDF</a>
   {% endif %}
 </div>
 """
 
 
-def render_admin(aba: str, conteudo_html: str):
-    return render_template_string(HTML_ADMIN_BASE, aba=aba, conteudo=conteudo_html)
-
-
-def render_cliente(cliente: dict, miolo_html: str):
-    agora = agora_br()
-    base_url = request.url_root.rstrip("/")
-    token = cliente.get("token", "")
-    og_image_url = f"{base_url}/logo-aic.jpg"
-    og_page_url = f"{base_url}/c/{token}" if token else base_url
+def render_admin(
+    aba: str,
+    conteudo_html: str,
+    link_gerado: str = "",
+    modulo_selecionado: str = "Levantamento de Dados",
+    link_universal: str = "",
+):
     return render_template_string(
-        CLIENTE_BASE,
-        data_atual=agora.strftime("%d/%m/%Y"),
-        whatsapp_aic_url=WHATSAPP_AIC_URL,
-        og_image_url=og_image_url,
-        og_page_url=og_page_url,
-        miolo=miolo_html,
+        HTML_ADMIN_BASE,
+        aba=aba,
+        conteudo=conteudo_html,
+        link_gerado=link_gerado,
+        modulo_selecionado=modulo_selecionado,
+        link_universal=link_universal,
     )
 
 
-def _montar_url_link_universal(modulo: str) -> str:
+def render_cliente(token: str, miolo_html: str, cliente: dict | None = None):
+    if cliente and cliente.get("definido_pelo_admin") and not cliente.get("proposta_aceita"):
+        if not cliente.get("proposta"):
+            modulo_ref = cliente.get("modulo") or cliente.get("modulo_pre_selecionado") or "Investigação Social"
+            cliente["proposta"] = calcular_orcamento_oculto(
+                nome_razao=cliente.get("nome_razao") or "Cliente",
+                cidade="Piracicaba",
+                bairro="",
+                prazo_raw="20 dias corridos",
+                modulo=modulo_ref,
+                uf="SP",
+                dias_campo=7,
+            )
     base_url = request.url_root.rstrip("/")
-    slug = slug_modulo(modulo)
-    if slug:
-        return f"{base_url}/{slug}"
-    return f"{base_url}/"
+    og_image_url = f"{base_url}/logo-aic.jpg"
+    og_page_url = f"{base_url}/c/{token}" if token else f"{base_url}/"
+    return render_template_string(
+        CLIENTE_BASE,
+        miolo=miolo_html,
+        token=token,
+        cliente=cliente or {},
+        data_atual=agora_br().strftime("%d/%m/%Y %H:%M"),
+        whatsapp_aic_url=WHATSAPP_AIC_URL,
+        og_image_url=og_image_url,
+        og_page_url=og_page_url,
+    )
 
 
 # ==============================================================================
-# ROTAS GERAIS & AUTENTICAÇÃO
+# ROTAS PRINCIPAIS E ADMINISTRATIVAS
 # ==============================================================================
+
+
+@app.route("/logo-aic.jpg")
+def servir_logo_aic():
+    if os.path.exists(CAMINHO_LOGO):
+        return send_file(CAMINHO_LOGO, mimetype="image/jpeg")
+    return ("Logo não encontrado", 404)
 
 
 @app.route("/")
 def raiz():
     if admin_autenticado():
         return redirect(url_for("admin_clientes"))
-    return redirect(url_for("login_admin"))
-
-
-@app.route("/logo-aic.jpg")
-def servir_logo():
-    if not os.path.exists(CAMINHO_LOGO):
-        return "Logo não encontrada.", 404
-    return send_file(CAMINHO_LOGO, mimetype="image/jpeg")
+    return redirect(url_for("cliente_universal_raiz"))
 
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def login_admin():
+    if admin_autenticado():
+        return redirect(url_for("admin_clientes"))
     erro = ""
+    prox = request.args.get("next") or url_for("admin_clientes")
     if request.method == "POST":
-        u = request.form.get("usuario", "").strip()
-        p = request.form.get("senha", "").strip()
-        if u == USUARIO_ADMIN and p == SENHA_ADMIN:
-            resp = make_response(redirect(url_for("admin_clientes")))
-            resp.set_cookie(NOME_COOKIE_ADMIN, _gerar_token_admin(u), httponly=True, samesite="Lax")
+        usuario = (request.form.get("usuario") or "").strip()
+        senha = request.form.get("senha") or ""
+        if usuario == USUARIO_ADMIN and senha == SENHA_ADMIN:
+            resp = make_response(redirect(prox if prox.startswith("/") else url_for("admin_clientes")))
+            resp.set_cookie(
+                NOME_COOKIE_ADMIN,
+                _gerar_token_admin(usuario),
+                httponly=True,
+                samesite="Lax",
+                max_age=60 * 60 * 24 * 7,
+            )
             return resp
         erro = "Usuário ou senha inválidos."
     return render_template_string(HTML_LOGIN_ADMIN, erro=erro)
@@ -4575,229 +4764,252 @@ def logout_admin():
     return resp
 
 
-# ==============================================================================
-# ROTAS DO PAINEL ADMINISTRATIVO
-# ==============================================================================
+@app.route("/admin")
+@exigir_admin
+def admin_raiz():
+    return redirect(url_for("admin_clientes"))
 
 
-@app.route("/admin/clientes")
+@app.route("/admin/clientes", methods=["GET"])
 @exigir_admin
 def admin_clientes():
     estado = carregar_e_limpar_estado()
     clientes_lista = sorted(
         estado.get("clientes", {}).values(),
-        key=lambda x: x.get("criado_em_iso", ""),
+        key=lambda x: x.get("criado_em_iso") or "",
         reverse=True,
     )
-    modulo_sel = request.args.get("modulo", "Levantamento de Dados").strip()
+    modulo_sel = (request.args.get("modulo") or "Levantamento de Dados").strip()
     if modulo_sel not in MODULOS:
         modulo_sel = "Levantamento de Dados"
-    link_universal = _montar_url_link_universal(modulo_sel)
+    link_gerado = (request.args.get("link") or "").strip()
+    base_url = request.url_root.rstrip("/")
+    link_universal = f"{base_url}/{slug_modulo(modulo_sel)}"
+
+    corpo = render_template_string(
+        ADMIN_CLIENTES_BODY,
+        clientes=clientes_lista,
+        modulos=MODULOS,
+        modulo_selecionado=modulo_sel,
+        link_gerado=link_gerado,
+        link_universal=link_universal,
+        aviso=request.args.get("aviso") or "",
+    )
     return render_admin(
         "clientes",
-        render_template_string(
-            ADMIN_CLIENTES_BODY,
-            clientes=clientes_lista,
-            link_gerado="",
-            link_universal=link_universal,
-            modulos=MODULOS,
-            modulo_selecionado=modulo_sel,
-            aviso="",
-        ),
+        corpo,
+        link_gerado=link_gerado,
+        modulo_selecionado=modulo_sel,
+        link_universal=link_universal,
     )
 
 
-def _extrair_detalhe_cliente(c: dict) -> dict:
-    prop = c.get("proposta") or {}
-    form_d = c.get("formulario_dados") or {}
-    nome = (
-        c.get("nome_razao")
-        or prop.get("cliente")
-        or form_d.get("razao_social")
-        or "Aguardando preenchimento do cliente"
-    ).strip()
-    telefone = (
-        c.get("telefone_cliente")
-        or form_d.get("telefone")
-        or ""
-    ).strip()
-    cidade = (
-        prop.get("cidade")
-        or prop.get("local")
-        or form_d.get("cidade_uf")
-        or "Não informada"
-    ).strip()
-    valor_proposta = (
-        prop.get("investimento")
-        or "Orçamento pendente"
-    ).strip()
-    modulo = (
-        prop.get("modulo")
-        or c.get("modulo")
-        or c.get("modulo_pre_selecionado")
-        or "Não informado"
-    ).strip()
-    return {
-        "id": c.get("id", ""),
-        "nome": nome,
-        "telefone": telefone,
-        "wa_url": _montar_url_wa_me_cliente(telefone),
-        "cidade": cidade,
-        "valor_proposta": valor_proposta,
-        "modulo": modulo,
-    }
-
-
-@app.route("/admin/lista-clientes")
+@app.route("/admin/lista-clientes", methods=["GET"])
 @exigir_admin
 def admin_lista_clientes():
     estado = carregar_e_limpar_estado()
     clientes_brutos = sorted(
         estado.get("clientes", {}).values(),
-        key=lambda x: x.get("criado_em_iso", ""),
+        key=lambda x: x.get("criado_em_iso") or "",
         reverse=True,
     )
-    clientes_resumo = [_extrair_detalhe_cliente(c) for c in clientes_brutos]
-    return render_admin(
-        "lista_clientes",
-        render_template_string(ADMIN_LISTA_CLIENTES_BODY, clientes=clientes_resumo),
-    )
+    lista_formatada = []
+    for c in clientes_brutos:
+        prop = c.get("proposta") or {}
+        form_d = c.get("formulario_dados") or {}
+        nome = (prop.get("cliente") or c.get("nome_razao") or form_d.get("razao_social") or "").strip()
+        if not nome:
+            nome = f"Cliente ({c.get('pasta_nome') or c.get('id')})"
+        telefone = (form_d.get("telefone") or c.get("telefone_cliente") or "").strip()
+        cidade = (prop.get("local") or prop.get("cidade") or "Não informada").strip()
+        valor_proposta = (prop.get("investimento") or "Pendente").strip()
+        modulo = (prop.get("modulo") or c.get("modulo") or c.get("modulo_pre_selecionado") or "Não informado").strip()
+        lista_formatada.append({
+            "id": c.get("id"),
+            "nome": nome,
+            "telefone": telefone,
+            "cidade": cidade,
+            "valor_proposta": valor_proposta,
+            "modulo": modulo,
+        })
+    corpo = render_template_string(ADMIN_LISTA_CLIENTES_BODY, clientes=lista_formatada)
+    return render_admin("lista_clientes", corpo)
 
 
-@app.route("/admin/lista-clientes/<cliente_id>")
+@app.route("/admin/lista-clientes/<cliente_id>", methods=["GET"])
 @exigir_admin
 def admin_detalhe_cliente(cliente_id: str):
     estado = carregar_e_limpar_estado()
-    cliente = estado.get("clientes", {}).get(cliente_id)
-    if not cliente:
+    c = estado.get("clientes", {}).get(cliente_id)
+    if not c:
         return redirect(url_for("admin_lista_clientes"))
-    detalhe = _extrair_detalhe_cliente(cliente)
-    return render_admin(
-        "lista_clientes",
-        render_template_string(ADMIN_DETALHE_CLIENTE_BODY, detalhe=detalhe),
-    )
+    prop = c.get("proposta") or {}
+    form_d = c.get("formulario_dados") or {}
+    nome = (prop.get("cliente") or c.get("nome_razao") or form_d.get("razao_social") or "").strip()
+    if not nome:
+        nome = f"Cliente ({c.get('pasta_nome') or c.get('id')})"
+    telefone = (form_d.get("telefone") or c.get("telefone_cliente") or "").strip()
+    wa_url = _montar_url_wa_me_cliente(telefone)
+    cidade = (prop.get("local") or prop.get("cidade") or "Não informada").strip()
+    valor_proposta = (prop.get("investimento") or "Pendente").strip()
+
+    detalhe = {
+        "id": c.get("id"),
+        "nome": nome,
+        "telefone": telefone,
+        "wa_url": wa_url,
+        "cidade": cidade,
+        "valor_proposta": valor_proposta,
+    }
+    corpo = render_template_string(ADMIN_DETALHE_CLIENTE_BODY, detalhe=detalhe)
+    return render_admin("lista_clientes", corpo)
 
 
-@app.route("/admin/gerar-link-cliente", methods=["POST"])
+@app.route("/admin/contatos-sp", methods=["GET", "POST"])
 @exigir_admin
-def admin_gerar_link_cliente():
-    modulo_inicial = request.form.get("modulo_inicial", "Levantamento de Dados").strip()
-    if modulo_inicial not in MODULOS:
-        modulo_inicial = "Levantamento de Dados"
-    tipo_link = request.form.get("tipo_link", "padrao").strip()
-    link_universal = _montar_url_link_universal(modulo_inicial)
+def admin_contatos_sp():
+    aviso = ""
+    filtro_cidade = (request.values.get("cidade") or "").strip()
+    filtro_criterio = (request.values.get("criterio") or "").strip()
+    filtro_status = (request.values.get("status") or "").strip()
 
-    if tipo_link == "universal":
-        estado = carregar_e_limpar_estado()
-        clientes_lista = sorted(
-            estado.get("clientes", {}).values(),
-            key=lambda x: x.get("criado_em_iso", ""),
-            reverse=True,
-        )
-        return render_admin(
-            "clientes",
-            render_template_string(
-                ADMIN_CLIENTES_BODY,
-                clientes=clientes_lista,
-                link_gerado="",
-                link_universal=link_universal,
-                modulos=MODULOS,
-                modulo_selecionado=modulo_inicial,
-                aviso=f"Link universal pronto para o módulo '{modulo_inicial}'. Qualquer cliente que acessá-lo iniciará suas etapas automaticamente.",
-            ),
-        )
+    if request.method == "POST":
+        acao = (request.form.get("acao") or "").strip()
+        if acao == "adicionar":
+            ok, msg = adicionar_contato_sp(
+                nome=request.form.get("nome") or "",
+                criterio=request.form.get("criterio") or "advocacia_familia",
+                cidade=request.form.get("cidade") or "Piracicaba",
+                telefone=request.form.get("telefone") or "",
+                email=request.form.get("email") or "",
+                observacao=request.form.get("observacao") or "",
+                status="Novo",
+            )
+            aviso = msg
+        elif acao == "importar_web":
+            cidade_imp = (request.form.get("cidade_import") or "Piracicaba").strip()
+            crit_imp = (request.form.get("criterio_import") or "advocacia_familia").strip()
+            filtro_cidade = cidade_imp
+            filtro_criterio = crit_imp
+            _, msg = importar_contatos_sp_da_web(cidade_imp, crit_imp)
+            aviso = msg
+        elif acao == "atualizar_status":
+            cid = (request.form.get("contato_id") or "").strip()
+            novo_st = (request.form.get("novo_status") or "Novo").strip()
+            contatos_all = carregar_contatos_sp()
+            for item in contatos_all:
+                if item.get("id") == cid and novo_st in ("Novo", "Contatado", "Em Negociação", "Convertido"):
+                    item["status"] = novo_st
+                    aviso = f"Status de '{item.get('nome')}' atualizado para {novo_st}."
+                    break
+            salvar_contatos_sp(contatos_all)
+        elif acao == "excluir":
+            cid = (request.form.get("contato_id") or "").strip()
+            contatos_all = carregar_contatos_sp()
+            novos = [item for item in contatos_all if item.get("id") != cid]
+            salvar_contatos_sp(novos)
+            aviso = "Contato removido da base de São Paulo."
 
-    novo = criar_novo_link_cliente(modulo_inicial=modulo_inicial, origem_universal=False)
-    base = request.url_root.rstrip("/")
-    link_gerado = f"{base}/c/{novo['token']}"
-    estado = carregar_e_limpar_estado()
-    clientes_lista = sorted(
-        estado.get("clientes", {}).values(),
-        key=lambda x: x.get("criado_em_iso", ""),
-        reverse=True,
+    brutos = carregar_contatos_sp()
+    filtrados = []
+    f_cid_norm = normalizar_texto(filtro_cidade)
+
+    for item in brutos:
+        cidade_item = item.get("cidade") or "Piracicaba"
+        uf_item = item.get("uf") or "SP"
+        tel_item = item.get("telefone") or item.get("whatsapp_full") or ""
+        if not _eh_contato_sp_valido(cidade_item, uf_item, tel_item):
+            continue
+
+        crit_key = item.get("criterio") if item.get("criterio") in CRITERIOS_SP_INVESTIGACAO else "advocacia_familia"
+        crit_info = CRITERIOS_SP_INVESTIGACAO[crit_key]
+        status_item = item.get("status") or "Novo"
+        full_55 = item.get("whatsapp_full") or (_normalizar_whatsapp_br(tel_item)[0] if _normalizar_whatsapp_br(tel_item) else "")
+
+        if f_cid_norm:
+            ddd_item = full_55[2:4] if len(full_55) >= 4 else ""
+            if f_cid_norm not in normalizar_texto(cidade_item) and f_cid_norm != ddd_item:
+                continue
+        if filtro_criterio and crit_key != filtro_criterio:
+            continue
+        if filtro_status and status_item != filtro_status:
+            continue
+
+        msg_padrao = (
+            f"Olá, tudo bem? Sou Robert Moises Eduardo da Silva, da A.I.C - Agência de Investigação Charlie "
+            f"(Piracicaba/SP, I.M. 687906). Atuamos com investigação particular lícita (Lei 13.432/17) "
+            f"em {cidade_item}/SP — {crit_info['label']}. Caso precisem de apoio técnico, estou à disposição."
+        )
+        wpp_url = _montar_url_whatsapp_saida(full_55, msg_padrao) if full_55 else WHATSAPP_AIC_URL
+
+        filtrados.append({
+            **item,
+            "criterio_label": crit_info["label"],
+            "prioridade": crit_info["prioridade"],
+            "status": status_item,
+            "wpp_url": wpp_url,
+        })
+
+    corpo = render_template_string(
+        ADMIN_CONTATOS_SP_BODY,
+        aviso=aviso,
+        criterios=CRITERIOS_SP_INVESTIGACAO,
+        contatos=filtrados,
+        filtro_cidade=filtro_cidade,
+        filtro_criterio=filtro_criterio,
+        filtro_status=filtro_status,
     )
-    return render_admin(
-        "clientes",
-        render_template_string(
-            ADMIN_CLIENTES_BODY,
-            clientes=clientes_lista,
-            link_gerado=link_gerado,
-            link_universal=link_universal,
-            modulos=MODULOS,
-            modulo_selecionado=modulo_inicial,
-            aviso=f"Link padrão criado com o módulo inicial '{modulo_inicial}' e pasta '{novo['pasta_nome']}'.",
-        ),
-    )
+    return render_admin("contatos_sp", corpo)
 
 
 @app.route("/admin/prospeccao", methods=["GET", "POST"])
 @exigir_admin
 def admin_prospeccao():
     mensagem_padrao = (
-        "Olá! Tudo bem? Sou da A.I.C - Agência de Investigação Charlie (Piracicaba/SP). "
-        "Atuamos com investigação empresarial, trabalhista, levantamento de dados e pesquisas de antecedentes. "
-        "Podemos conversar rapidamente sobre como apoiar sua empresa ou escritório?"
+        "Olá, tudo bem? Aqui é da A.I.C - Agência de Investigação Charlie (Piracicaba/SP). "
+        "Atuamos com investigação particular e levantamento de informações com sigilo e respaldo legal. "
+        "Caso precisem de apoio técnico ou tenham interesse em conhecer nossos serviços, estou à disposição."
     )
+
     form_prosp = {
-        "ramo": "escritório de advocacia",
-        "cidade": "Piracicaba",
-        "uf": "SP",
-        "mensagem": mensagem_padrao,
+        "ramo": (request.values.get("ramo") or "").strip(),
+        "cidade": (request.values.get("cidade") or "Piracicaba").strip(),
+        "uf": normalizar_uf(request.values.get("uf") or "SP"),
+        "mensagem": (request.values.get("mensagem") or mensagem_padrao).strip(),
     }
+
     resultados: list[dict] = []
     aviso = ""
 
     if request.method == "POST":
-        acao = request.form.get("acao", "pesquisar").strip()
+        acao = (request.form.get("acao") or "pesquisar").strip()
         if acao == "limpar_resultados":
             resultados = []
             aviso = "Pesquisa encontrada limpa."
         else:
-            ramo = request.form.get("ramo", "").strip()
-            cidade_in = request.form.get("cidade", "Piracicaba").strip() or "Piracicaba"
-            uf_in = normalizar_uf(request.form.get("uf", "SP"))
-            cidade_res, uf_res, era_estado = _resolver_cidade_e_uf(cidade_in, uf_in)
-            msg = request.form.get("mensagem", "").strip() or mensagem_padrao
-
-            form_prosp = {
-                "ramo": ramo,
-                "cidade": cidade_res,
-                "uf": uf_res,
-                "mensagem": msg,
-            }
-
-            if not ramo:
-                aviso = "Informe o ramo ou palavra-chave da pesquisa (ex.: escritório de advocacia, sorveteria, mecânica)."
+            if not form_prosp["ramo"] or not form_prosp["cidade"]:
+                aviso = "Preencha o que deseja pesquisar e a cidade para realizar a busca."
             else:
-                brutos, fontes, diagnosticos = buscar_empresas_whatsapp(ramo, cidade_res, uf_res)
+                brutos, fontes, diagnosticos = buscar_empresas_whatsapp(
+                    form_prosp["ramo"], form_prosp["cidade"], form_prosp["uf"]
+                )
                 for item in brutos:
-                    item_com_link = dict(item)
-                    item_com_link["wpp_url"] = _montar_url_whatsapp_saida(item["whatsapp_full"], msg)
-                    resultados.append(item_com_link)
-
-                nota_uf = f" (Estado '{cidade_in}' convertido para {cidade_res}-{uf_res})" if era_estado else ""
+                    wpp_url = _montar_url_whatsapp_saida(item["whatsapp_full"], form_prosp["mensagem"])
+                    resultados.append({**item, "wpp_url": wpp_url})
                 if resultados:
-                    fontes_txt = ", ".join(fontes) if fontes else "bases web"
-                    aviso = (
-                        f"{len(resultados)} contato(s) encontrado(s) para '{ramo}' em {cidade_res} - {uf_res}{nota_uf} "
-                        f"via {fontes_txt}."
-                    )
+                    fontes_txt = ", ".join(fontes) if fontes else "fontes abertas"
+                    aviso = f"{len(resultados)} contato(s) encontrado(s) para '{form_prosp['ramo']}' em {form_prosp['cidade']} - {form_prosp['uf']} ({fontes_txt})."
                 else:
-                    det_diag = f" Diagnóstico: {' | '.join(diagnosticos[:4])}." if diagnosticos else ""
-                    aviso = (
-                        f"Nenhum telefone ou WhatsApp público foi encontrado na web para '{ramo}' em "
-                        f"{cidade_res} - {uf_res}{nota_uf}.{det_diag}"
-                    )
+                    diag_txt = f" ({' | '.join(diagnosticos[:4])})" if diagnosticos else ""
+                    aviso = f"Nenhum número válido encontrado para '{form_prosp['ramo']}' em {form_prosp['cidade']} - {form_prosp['uf']}{diag_txt}."
 
-    return render_admin(
-        "prospeccao",
-        render_template_string(
-            ADMIN_PROSPECCAO_BODY,
-            form_prosp=form_prosp,
-            resultados=resultados,
-            aviso=aviso,
-        ),
+    corpo = render_template_string(
+        ADMIN_PROSPECCAO_BODY,
+        form_prosp=form_prosp,
+        resultados=resultados,
+        aviso=aviso,
     )
+    return render_admin("prospeccao", corpo)
 
 
 @app.route("/admin/calculadora", methods=["GET", "POST"])
@@ -4806,37 +5018,41 @@ def admin_calculadora():
     estado = carregar_e_limpar_estado()
     clientes_lista = sorted(
         estado.get("clientes", {}).values(),
-        key=lambda x: x.get("criado_em_iso", ""),
+        key=lambda x: x.get("criado_em_iso") or "",
         reverse=True,
     )
     cliente_id_sel = (request.values.get("cliente_id") or "").strip()
-    cliente_alvo = estado.get("clientes", {}).get(cliente_id_sel) if cliente_id_sel else None
+    cli_obj = estado.get("clientes", {}).get(cliente_id_sel)
 
-    prop_cli = (cliente_alvo or {}).get("proposta") or {}
+    cidade_ini = "Piracicaba"
+    uf_ini = "SP"
+    bairro_ini = ""
+    prazo_ini = PRAZO_PADRAO_CASO
+    modulo_ini = "Investigação Social"
+    dias_campo_ini = 7
+
+    if cli_obj:
+        prop_c = cli_obj.get("proposta") or {}
+        cidade_ini = prop_c.get("cidade") or "Piracicaba"
+        uf_ini = prop_c.get("uf") or "SP"
+        bairro_ini = prop_c.get("bairro") or ""
+        prazo_ini = prop_c.get("prazo_dias") or PRAZO_PADRAO_CASO
+        modulo_ini = prop_c.get("modulo") or cli_obj.get("modulo") or cli_obj.get("modulo_pre_selecionado") or "Investigação Social"
+        dias_campo_ini = int(prop_c.get("dias_campo") or 7)
+
     form_calc = {
-        "modulo": prop_cli.get("modulo") or (cliente_alvo or {}).get("modulo") or "Investigação Social",
-        "cidade": prop_cli.get("cidade") or "Piracicaba",
-        "uf": prop_cli.get("uf") or "SP",
-        "bairro": prop_cli.get("bairro") or "",
-        "prazo": prop_cli.get("prazo_dias") or "20 dias corridos",
-        "dias_campo": prop_cli.get("dias_campo") or 7,
-        "modo_arredondamento": "dezena",
+        "modulo": (request.values.get("modulo") or modulo_ini).strip(),
+        "cidade": (request.values.get("cidade") or cidade_ini).strip(),
+        "uf": normalizar_uf(request.values.get("uf") or uf_ini),
+        "bairro": (request.values.get("bairro") or bairro_ini).strip(),
+        "prazo": (request.values.get("prazo") or prazo_ini).strip(),
+        "dias_campo": int(request.values.get("dias_campo") or dias_campo_ini or 7),
+        "modo_arredondamento": (request.values.get("modo_arredondamento") or "dezena").strip(),
     }
+
     aviso = ""
-
     if request.method == "POST":
-        acao = request.form.get("acao", "calcular")
-        form_calc["modulo"] = request.form.get("modulo", form_calc["modulo"]).strip()
-        form_calc["cidade"] = request.form.get("cidade", "Piracicaba").strip() or "Piracicaba"
-        form_calc["uf"] = normalizar_uf(request.form.get("uf", "SP"))
-        form_calc["bairro"] = request.form.get("bairro", "").strip()
-        form_calc["prazo"] = request.form.get("prazo", "20 dias corridos").strip() or "20 dias corridos"
-        try:
-            form_calc["dias_campo"] = max(1, int(request.form.get("dias_campo") or 7))
-        except ValueError:
-            form_calc["dias_campo"] = 7
-        form_calc["modo_arredondamento"] = request.form.get("modo_arredondamento", "dezena").strip()
-
+        acao = (request.form.get("acao") or "calcular").strip()
         det = calcular_detalhado_admin(
             cidade=form_calc["cidade"],
             uf=form_calc["uf"],
@@ -4845,82 +5061,38 @@ def admin_calculadora():
             modulo=form_calc["modulo"],
             dias_campo=form_calc["dias_campo"],
             modo_arredondamento=form_calc["modo_arredondamento"],
+            usou_valores_padrao=True,
         )
-
-        if acao == "aplicar_cliente":
-            if not cliente_alvo:
-                aviso = "Selecione um cliente antes de salvar o orçamento na proposta."
-            else:
-                agora = agora_br()
-                sem_campo = det["sem_campo"]
-                incluso = (
-                    [
-                        "Consulta e consolidação em fontes públicas e registros lícitos",
-                        "Sem necessidade de trabalho de campo",
-                        "Entrega do resultado em até 48 horas",
-                    ]
-                    if sem_campo
-                    else [
-                        "Equipe técnica especializada em campo (campana e monitoramento)",
-                        "Deslocamento operacional completo",
-                        "Recursos de captação de imagem e registros probatórios",
-                        "Relatório técnico circunstanciado ao final da operação",
-                        "Emissão de Nota Fiscal  (se necessário)",
-                    ]
-                )
-                valor_real = _arredondar_centavos(_dec(det["total_comercial"]))
-                tem_desc = desconto_dezembro_ativo(det["modulo"], agora)
-                if tem_desc:
-                    valor_desc = _arredondar_centavos(valor_real * Decimal("0.30"))
-                    valor_final = _arredondar_centavos(valor_real - valor_desc)
-                else:
-                    valor_desc = Decimal("0.00")
-                    valor_final = valor_real
-                sinal_50 = _arredondar_centavos(valor_final * Decimal("0.50"))
-                restante_50 = _arredondar_centavos(valor_final - sinal_50)
-
-                proposta_salva = {
-                    "cliente": cliente_alvo.get("nome_razao") or "Cliente",
-                    "modulo": det["modulo"],
-                    "operacao": f"{det['modulo']} (Sem trabalho de campo)" if sem_campo else "Investigação e Monitoramento de Campo",
-                    "sem_campo": sem_campo,
-                    "cidade": det["cidade"],
-                    "uf": det["uf"],
-                    "bairro": det["bairro"],
-                    "local": det["local"],
-                    "prazo_dias": det["prazo_dias"],
-                    "dias_prazo": det["dias_prazo"],
-                    "horas_liberacao": det["dias_prazo"] * 24,
-                    "dias_campo": det["dias_campo"],
-                    "distancia_ida_km": float(det["distancia_ida_km"]),
-                    "pedagio_ida_volta": float(det["pedagio_ida_volta"]),
-                    "desconto_aplicado": tem_desc,
-                    "percentual_desconto": 30 if tem_desc else 0,
-                    "valor_real_numerico": float(valor_real),
-                    "valor_real_fmt": formatar_brl(valor_real),
-                    "valor_desconto_numerico": float(valor_desc),
-                    "valor_desconto_fmt": formatar_brl(valor_desc),
-                    "valor_numerico": float(valor_final),
-                    "investimento": formatar_brl(valor_final),
-                    "sinal_50": float(sinal_50),
-                    "restante_50": float(restante_50),
-                    "pagamento": f"50% na contratação ({formatar_brl(sinal_50)}) + 50% na entrega do relatório ({formatar_brl(restante_50)})",
-                    "validade": "5 dias corridos",
-                    "incluso": incluso,
-                    "calculado_em": agora.strftime("%d/%m/%Y %H:%M"),
-                }
-                with ESTADO_LOCK:
-                    estado_real = _carregar_estado_locked()
-                    if cliente_id_sel in estado_real.get("clientes", {}):
-                        c_reg = estado_real["clientes"][cliente_id_sel]
-                        c_reg["modulo"] = det["modulo"]
-                        c_reg["proposta"] = proposta_salva
-                        c_reg["definido_pelo_admin"] = True
-                        c_reg["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
-                        _salvar_estado_locked(estado_real)
-                aviso = f"Orçamento ({proposta_salva['investimento']}) calculado via internet e salvo na proposta do cliente."
+        if acao == "aplicar_cliente" and cliente_id_sel:
+            with ESTADO_LOCK:
+                est = _carregar_estado_locked()
+                if cliente_id_sel in est.get("clientes", {}):
+                    c_alvo = est["clientes"][cliente_id_sel]
+                    nome_base = c_alvo.get("nome_razao") or "Cliente"
+                    prop_nova = calcular_orcamento_oculto(
+                        nome_razao=nome_base,
+                        cidade=det["cidade"],
+                        bairro=det["bairro"],
+                        prazo_raw=det["prazo_dias"],
+                        modulo=det["modulo"],
+                        uf=det["uf"],
+                        dias_campo=det["dias_campo"],
+                    )
+                    prop_nova["investimento"] = det["investimento_fmt"]
+                    prop_nova["valor_numerico"] = float(det["total_comercial"])
+                    prop_nova["sinal_50"] = float(det["sinal_50"])
+                    prop_nova["restante_50"] = float(det["restante_50"])
+                    prop_nova["pagamento"] = det["pagamento_fmt"]
+                    c_alvo["proposta"] = prop_nova
+                    c_alvo["modulo"] = det["modulo"]
+                    c_alvo["definido_pelo_admin"] = True
+                    c_alvo["ultima_atualizacao"] = agora_br().strftime("%d/%m/%Y %H:%M")
+                    _salvar_estado_locked(est)
+                    aviso = f"Cálculo via internet aplicado à proposta de '{nome_base}' ({det['investimento_fmt']})."
+        elif acao == "aplicar_cliente" and not cliente_id_sel:
+            aviso = "Selecione um cliente no campo 'Vincular a Cliente' para salvar na proposta."
         else:
-            aviso = "Cálculo concluído com consulta automática via internet."
+            aviso = f"Cálculo concluído via internet para {det['local']} — Total comercial: {det['investimento_fmt']}."
     else:
         det = calcular_detalhado_admin(
             cidade=form_calc["cidade"],
@@ -4930,251 +5102,231 @@ def admin_calculadora():
             modulo=form_calc["modulo"],
             dias_campo=form_calc["dias_campo"],
             modo_arredondamento=form_calc["modo_arredondamento"],
+            usou_valores_padrao=True,
         )
 
-    return render_admin(
-        "calculadora",
-        render_template_string(
-            ADMIN_CALCULADORA_BODY,
-            clientes_lista=clientes_lista,
-            cliente_id_sel=cliente_id_sel,
-            modulos=MODULOS,
-            form_calc=form_calc,
-            det=det,
-            formatar_brl=formatar_brl,
-            aviso=aviso,
-        ),
+    corpo = render_template_string(
+        ADMIN_CALCULADORA_BODY,
+        clientes_lista=clientes_lista,
+        cliente_id_sel=cliente_id_sel,
+        modulos=MODULOS,
+        form_calc=form_calc,
+        det=det,
+        aviso=aviso,
+        formatar_brl=formatar_brl,
     )
+    return render_admin("calculadora", corpo)
+
+
+@app.route("/admin/gerar-link-cliente", methods=["POST"])
+@exigir_admin
+def admin_gerar_link_cliente():
+    modulo_sel = (request.form.get("modulo_inicial") or "Levantamento de Dados").strip()
+    if modulo_sel not in MODULOS:
+        modulo_sel = "Levantamento de Dados"
+    tipo_link = (request.form.get("tipo_link") or "padrao").strip()
+    base_url = request.url_root.rstrip("/")
+
+    if tipo_link == "universal":
+        link_univ = f"{base_url}/{slug_modulo(modulo_sel)}"
+        return redirect(
+            url_for(
+                "admin_clientes",
+                modulo=modulo_sel,
+                aviso=f"Link universal ativo para o módulo '{modulo_sel}': {link_univ}",
+            )
+        )
+
+    registro = criar_novo_link_cliente(modulo_inicial=modulo_sel, origem_universal=False)
+    link_completo = f"{base_url}/c/{registro['token']}"
+    return redirect(url_for("admin_clientes", modulo=modulo_sel, link=link_completo))
 
 
 @app.route("/admin/cliente/<cliente_id>/relatorio", methods=["GET", "POST"])
 @exigir_admin
-def admin_inserir_relatorio(cliente_id: str):
+def admin_inserir_relatorio_cliente(cliente_id: str):
     estado = carregar_e_limpar_estado()
     cliente = estado.get("clientes", {}).get(cliente_id)
     if not cliente:
         return redirect(url_for("admin_clientes"))
-
     aviso = ""
     if request.method == "POST":
         arq = request.files.get("arquivo_relatorio")
-        if not arq or not arq.filename:
-            aviso = "Selecione um arquivo PDF válido."
-        else:
+        if arq and arq.filename:
             agora = agora_br()
-            expira_dt = agora + timedelta(days=7)
+            expira = agora + timedelta(days=7)
             with ESTADO_LOCK:
-                estado_real = _carregar_estado_locked()
-                c_reg = estado_real.get("clientes", {}).get(cliente_id)
-                if c_reg:
-                    pasta_dir = _garantir_pasta_cliente(c_reg)
-                    nome_arq = "relatorio_final.pdf"
-                    arq.save(os.path.join(pasta_dir, nome_arq))
-                    c_reg["relatorio_arquivo"] = nome_arq
-                    c_reg["relatorio_postado_em"] = agora.strftime("%d/%m/%Y %H:%M")
-                    c_reg["relatorio_postado_iso"] = agora.isoformat()
-                    c_reg["expira_em"] = expira_dt.strftime("%d/%m/%Y %H:%M")
-                    c_reg["expira_em_iso"] = expira_dt.isoformat()
-                    c_reg["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
-                    _salvar_estado_locked(estado_real)
-            return redirect(url_for("admin_clientes"))
-
-    return render_admin(
-        "clientes",
-        render_template_string(ADMIN_INSERIR_RELATORIO_BODY, cliente=cliente, aviso=aviso),
-    )
+                est = _carregar_estado_locked()
+                c_ref = est["clientes"][cliente_id]
+                pasta = _garantir_pasta_cliente(c_ref)
+                nome_rel = limpar_nome_arquivo("relatorio", c_ref.get("nome_razao") or cliente_id, "pdf")
+                arq.save(os.path.join(pasta, nome_rel))
+                c_ref["relatorio_arquivo"] = nome_rel
+                c_ref["relatorio_postado_em"] = agora.strftime("%d/%m/%Y %H:%M")
+                c_ref["relatorio_postado_iso"] = agora.isoformat()
+                c_ref["expira_em"] = expira.strftime("%d/%m/%Y %H:%M")
+                c_ref["expira_em_iso"] = expira.isoformat()
+                c_ref["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+                _salvar_estado_locked(est)
+            aviso = f"Relatório postado com sucesso. Disponível por 7 dias (até {expira.strftime('%d/%m/%Y %H:%M')})."
+            cliente = carregar_e_limpar_estado().get("clientes", {}).get(cliente_id, cliente)
+        else:
+            aviso = "Selecione um arquivo PDF válido."
+    corpo = render_template_string(ADMIN_INSERIR_RELATORIO_BODY, cliente=cliente, aviso=aviso)
+    return render_admin("clientes", corpo)
 
 
 @app.route("/admin/cliente/<cliente_id>/contrato-assinado")
 @exigir_admin
 def admin_baixar_contrato_assinado(cliente_id: str):
     estado = carregar_e_limpar_estado()
-    cliente = estado.get("clientes", {}).get(cliente_id)
-    if not cliente or not cliente.get("contrato_assinado_arquivo"):
-        return "Contrato assinado não encontrado para este cliente.", 404
-    caminho = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], cliente["contrato_assinado_arquivo"])
+    c = estado.get("clientes", {}).get(cliente_id)
+    if not c or not c.get("contrato_assinado_arquivo"):
+        return ("Contrato assinado não encontrado", 404)
+    caminho = os.path.join(PASTA_CLIENTES, _garantir_pasta_cliente(c), c["contrato_assinado_arquivo"])
     if not os.path.exists(caminho):
-        return "Arquivo de contrato assinado não encontrado no disco.", 404
-    nome_dl = limpar_nome_arquivo("Contrato_Assinado_AIC", cliente.get("nome_razao") or cliente_id)
-    return send_file(caminho, mimetype="application/pdf", as_attachment=True, download_name=nome_dl)
+        return ("Arquivo não encontrado no disco", 404)
+    return send_file(caminho, as_attachment=True, download_name=c["contrato_assinado_arquivo"])
 
 
 @app.route("/admin/cliente/<cliente_id>/comprovante")
 @exigir_admin
 def admin_baixar_comprovante(cliente_id: str):
     estado = carregar_e_limpar_estado()
-    cliente = estado.get("clientes", {}).get(cliente_id)
-    if not cliente or not cliente.get("comprovante_arquivo"):
-        return "Comprovante não encontrado para este cliente.", 404
-    nome_arq = cliente["comprovante_arquivo"]
-    caminho = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], nome_arq)
+    c = estado.get("clientes", {}).get(cliente_id)
+    if not c or not c.get("comprovante_arquivo"):
+        return ("Comprovante não encontrado", 404)
+    caminho = os.path.join(PASTA_CLIENTES, _garantir_pasta_cliente(c), c["comprovante_arquivo"])
     if not os.path.exists(caminho):
-        return "Arquivo de comprovante não encontrado no disco.", 404
-    ext = os.path.splitext(nome_arq)[1].lstrip(".") or "pdf"
-    nome_dl = limpar_nome_arquivo("Comprovante_PIX_AIC", cliente.get("nome_razao") or cliente_id, ext=ext)
-    return send_file(caminho, as_attachment=True, download_name=nome_dl)
+        return ("Arquivo não encontrado no disco", 404)
+    return send_file(caminho, as_attachment=True, download_name=c["comprovante_arquivo"])
 
 
 @app.route("/admin/cliente/<cliente_id>/excluir", methods=["POST"])
 @exigir_admin
 def admin_excluir_cliente(cliente_id: str):
     with ESTADO_LOCK:
-        estado = _carregar_estado_locked()
-        c = estado.get("clientes", {}).pop(cliente_id, None)
+        est = _carregar_estado_locked()
+        c = est.get("clientes", {}).pop(cliente_id, None)
         if c and c.get("pasta_nome"):
             pasta_dir = os.path.join(PASTA_CLIENTES, c["pasta_nome"])
             if os.path.isdir(pasta_dir):
                 shutil.rmtree(pasta_dir, ignore_errors=True)
-        _salvar_estado_locked(estado)
+        _salvar_estado_locked(est)
     return redirect(url_for("admin_clientes"))
 
 
 @app.route("/admin/contratos")
 @exigir_admin
 def admin_contratos():
-    cliente_id = request.args.get("cliente_id", "").strip()
-    estado = carregar_e_limpar_estado()
-    c = estado.get("clientes", {}).get(cliente_id) if cliente_id else None
-    prop = (c or {}).get("proposta") or {}
-    form_d = (c or {}).get("formulario_dados") or {}
-    dados_form = {
-        "modulo": prop.get("modulo") or (c or {}).get("modulo") or "Trabalhista",
-        "razao_social": form_d.get("razao_social") or (c or {}).get("nome_razao") or "",
-        "cnpj_cpf": form_d.get("cnpj_cpf") or "",
-        "inscricao_estadual": form_d.get("inscricao_estadual") or "",
-        "logradouro": form_d.get("logradouro") or "",
-        "bairro": form_d.get("bairro") or prop.get("bairro") or "",
-        "cidade_uf": form_d.get("cidade_uf") or prop.get("local") or "Piracicaba/SP",
-        "cep": form_d.get("cep") or "",
-        "telefone": form_d.get("telefone") or "",
-        "email": form_d.get("email") or "",
-        "rep_nome": form_d.get("rep_nome") or "",
-        "rep_cargo": "",
-        "rep_nacionalidade": "brasileiro(a)",
-        "rep_estado_civil": "",
-        "rep_profissao": "",
-        "rep_cpf": "",
-        "rep_rg": "",
-        "investigado_nome": form_d.get("investigado_nome") or "",
-        "investigado_telefone": form_d.get("investigado_telefone") or "",
-        "investigado_cpf": form_d.get("investigado_cpf") or "",
-        "alvo_bem": form_d.get("alvo_bem") or "",
-        "valor_total": prop.get("investimento") or "",
-        "diarias_ativas": "7 diárias alternadas",
-        "prazo_dias": prop.get("prazo_dias") or "20 dias corridos",
-        "carga_diaria": "até 8 horas por turno",
-        "foro": "Piracicaba/SP",
-        "observacoes_contrato": "",
-    }
-    return render_admin(
-        "contratos",
-        render_template_string(ADMIN_CONTRATOS_BODY, modulos=MODULOS, dados_form=dados_form, cliente_id=cliente_id),
-    )
+    cliente_id = request.args.get("cliente_id") or ""
+    dados_form = {"modulo": "Trabalhista", "cidade_uf": "Piracicaba/SP", "foro": "Piracicaba/SP"}
+    if cliente_id:
+        estado = carregar_e_limpar_estado()
+        c = estado.get("clientes", {}).get(cliente_id)
+        if c:
+            f = c.get("formulario_dados") or {}
+            p = c.get("proposta") or {}
+            dados_form.update({
+                "modulo": p.get("modulo") or f.get("modulo") or c.get("modulo") or c.get("modulo_pre_selecionado") or "Trabalhista",
+                "razao_social": f.get("razao_social") or c.get("nome_razao") or "",
+                "cnpj_cpf": f.get("cnpj_cpf") or "",
+                "logradouro": f.get("logradouro") or "",
+                "bairro": f.get("bairro") or p.get("bairro") or "",
+                "cidade_uf": f.get("cidade_uf") or (f"{p.get('cidade')}/{p.get('uf')}" if p.get("cidade") else "Piracicaba/SP"),
+                "cep": f.get("cep") or "",
+                "telefone": f.get("telefone") or "",
+                "email": f.get("email") or "",
+                "investigado_nome": f.get("investigado_nome") or "",
+                "investigado_telefone": f.get("investigado_telefone") or "",
+                "investigado_cpf": f.get("investigado_cpf") or "",
+                "alvo_bem": f.get("alvo_bem") or "",
+                "prazo_dias": p.get("prazo_dias") or "20 dias corridos",
+                "valor_total": str(p.get("valor_numerico") or ""),
+            })
+    corpo = render_template_string(ADMIN_CONTRATOS_BODY, modulos=MODULOS, dados_form=dados_form, cliente_id=cliente_id)
+    return render_admin("contratos", corpo)
 
 
 @app.route("/admin/gerar-contrato", methods=["POST"])
 @exigir_admin
 def admin_gerar_contrato():
-    cliente_id = request.form.get("cliente_id", "").strip()
-    inv_nome = request.form.get("investigado_nome", "").strip()
-    inv_tel = request.form.get("investigado_telefone", "").strip()
-    inv_cpf = request.form.get("investigado_cpf", "").strip()
-    alvo_resumo = request.form.get("alvo_bem", "").strip() or inv_nome
-
-    dados = {
-        "modulo": request.form.get("modulo", "Trabalhista").strip(),
-        "razao_social": request.form.get("razao_social", "").strip(),
-        "cnpj_cpf": request.form.get("cnpj_cpf", "").strip(),
-        "inscricao_estadual": request.form.get("inscricao_estadual", "").strip(),
-        "logradouro": request.form.get("logradouro", "").strip(),
-        "bairro": request.form.get("bairro", "").strip(),
-        "cidade_uf": request.form.get("cidade_uf", "Piracicaba/SP").strip(),
-        "cep": request.form.get("cep", "").strip(),
-        "telefone": request.form.get("telefone", "").strip(),
-        "email": request.form.get("email", "").strip(),
-        "rep_nome": request.form.get("rep_nome", "").strip(),
-        "rep_cargo": request.form.get("rep_cargo", "").strip(),
-        "rep_nacionalidade": request.form.get("rep_nacionalidade", "brasileiro(a)").strip(),
-        "rep_estado_civil": request.form.get("rep_estado_civil", "").strip(),
-        "rep_profissao": request.form.get("rep_profissao", "").strip(),
-        "rep_cpf": request.form.get("rep_cpf", "").strip(),
-        "rep_rg": request.form.get("rep_rg", "").strip(),
-        "investigado_nome": inv_nome,
-        "investigado_telefone": inv_tel,
-        "investigado_cpf": inv_cpf,
-        "alvo_bem": alvo_resumo,
-        "valor_total": request.form.get("valor_total", "").strip(),
-        "diarias_ativas": request.form.get("diarias_ativas", "7 diárias alternadas").strip(),
-        "prazo_dias": request.form.get("prazo_dias", "20 dias corridos").strip(),
-        "carga_diaria": request.form.get("carga_diaria", "até 8 horas por turno").strip(),
-        "foro": request.form.get("foro", "Piracicaba/SP").strip(),
-        "observacoes": request.form.get("observacoes_contrato", "").strip(),
-    }
+    dados = {k: (v or "").strip() for k, v in request.form.items()}
     pdf_bytes = gerar_pdf_contrato_bytes(dados)
-
+    cliente_id = dados.get("cliente_id") or ""
     if cliente_id:
         with ESTADO_LOCK:
-            estado = _carregar_estado_locked()
-            c_reg = estado.get("clientes", {}).get(cliente_id)
-            if c_reg:
-                pasta_dir = _garantir_pasta_cliente(c_reg)
-                with open(os.path.join(pasta_dir, "contrato.pdf"), "wb") as f:
+            est = _carregar_estado_locked()
+            if cliente_id in est.get("clientes", {}):
+                c = est["clientes"][cliente_id]
+                pasta = _garantir_pasta_cliente(c)
+                if dados.get("razao_social"):
+                    c["nome_razao"] = dados["razao_social"]
+                    c["pasta_nome"] = slug_pasta_cliente(dados["razao_social"], cliente_id)
+                    pasta = _garantir_pasta_cliente(c)
+                nome_arq = limpar_nome_arquivo("contrato", c.get("nome_razao") or cliente_id, "pdf")
+                with open(os.path.join(pasta, nome_arq), "wb") as f:
                     f.write(pdf_bytes)
-                c_reg["contrato_gerado"] = True
-                c_reg["contrato_gerado_em"] = agora_br().strftime("%d/%m/%Y %H:%M")
-                c_reg["formulario_dados"] = None
-                _salvar_estado_locked(estado)
-
-    nome_arq = limpar_nome_arquivo("Contrato_AIC", dados["razao_social"] or "Contratante")
-    return send_file(io.BytesIO(pdf_bytes), mimetype="application/pdf", as_attachment=True, download_name=nome_arq)
+                c["contrato_gerado"] = True
+                c["contrato_gerado_em"] = agora_br().strftime("%d/%m/%Y %H:%M")
+                c["formulario_dados"] = None
+                _salvar_estado_locked(est)
+    nome_download = limpar_nome_arquivo("contrato", dados.get("razao_social") or "contrato", "pdf")
+    return send_file(io.BytesIO(pdf_bytes), mimetype="application/pdf", as_attachment=True, download_name=nome_download)
 
 
 @app.route("/admin/relatorios")
 @exigir_admin
 def admin_relatorios():
-    return render_admin(
-        "relatorios",
-        render_template_string(
-            ADMIN_RELATORIOS_BODY,
-            modulos=MODULOS,
-            modulo_atual="Trabalhista",
-            texto_padrao=TEXTO_PADRAO_RELATO,
-        ),
+    modulo_atual = (request.args.get("modulo") or "Trabalhista").strip()
+    if modulo_atual not in MODULOS:
+        modulo_atual = "Trabalhista"
+    corpo = render_template_string(
+        ADMIN_RELATORIOS_BODY,
+        modulos=MODULOS,
+        modulo_atual=modulo_atual,
+        texto_padrao=TEXTO_PADRAO_RELATO,
     )
+    return render_admin("relatorios", corpo)
 
 
 @app.route("/admin/gerar-relatorio", methods=["POST"])
 @exigir_admin
 def admin_gerar_relatorio():
     agora = agora_br()
-    modulo = request.form.get("modulo", "Trabalhista").strip()
+    modulo_raw = (request.form.get("modulo") or "Trabalhista").strip()
+    modulo = modulo_raw if modulo_raw in MODULOS else "Trabalhista"
+    contratante = (request.form.get("contratante") or "NÃO INFORMADO").strip()
+    doc_contratante = (request.form.get("doc_contratante") or "não informado").strip()
+    rep_legal = (request.form.get("rep_legal") or "Não se aplica / Não informado").strip()
+    alvo_objeto = (request.form.get("alvo_objeto") or "Não informado").strip()
+    periodo = (request.form.get("periodo_diligencias") or "Não informado").strip()
+    relato = (request.form.get("relato") or TEXTO_PADRAO_RELATO).strip()
+    protocolo_custom = (request.form.get("protocolo_custom") or "").strip()
     codigo_mod = CODIGOS_MODULO.get(modulo, "INVS")
-    protocolo_custom = request.form.get("protocolo_custom", "").strip()
     protocolo = protocolo_custom if protocolo_custom else f"AIC-{codigo_mod}-{agora.strftime('%Y%m%d-%H%M')}"
-    fotos_preparadas, _ = extrair_fotos_do_request(request.files, request.form)
 
+    fotos_preparadas, _ = extrair_fotos_do_request(request.files, request.form)
     dados_rel = {
         "protocolo": protocolo,
         "modulo": modulo,
-        "contratante": request.form.get("contratante", "").strip() or "Não informado",
-        "doc_contratante": request.form.get("doc_contratante", "").strip() or "Não informado",
-        "rep_legal": request.form.get("rep_legal", "").strip() or "Não aplicável / Não informado",
-        "alvo_objeto": request.form.get("alvo_objeto", "").strip() or "Não informado",
-        "periodo": request.form.get("periodo_diligencias", "").strip() or "Não especificado",
-        "relato": request.form.get("relato", "").strip() or TEXTO_PADRAO_RELATO,
+        "contratante": contratante,
+        "doc_contratante": doc_contratante,
+        "rep_legal": rep_legal,
+        "alvo_objeto": alvo_objeto,
+        "periodo": periodo,
+        "relato": relato,
         "agora": agora,
     }
-
-    pdf_pass1 = renderizar_pdf_relatorio(dados_rel, fotos_preparadas, total_paginas_final=None)
-    total_paginas = max(1, len(re.findall(rb"/Type\s*/Page\b", pdf_pass1)))
-    pdf_final = renderizar_pdf_relatorio(dados_rel, fotos_preparadas, total_paginas_final=total_paginas)
-
-    nome_arq = limpar_nome_arquivo("Relatorio_AIC", protocolo)
-    return send_file(io.BytesIO(pdf_final), mimetype="application/pdf", as_attachment=True, download_name=nome_arq)
+    pdf_primeira = renderizar_pdf_relatorio(dados_rel, fotos_preparadas, total_paginas_final=None)
+    total_pags = max(1, pdf_primeira.count(b"/Type /Page") - pdf_primeira.count(b"/Type /Pages"))
+    pdf_final = renderizar_pdf_relatorio(dados_rel, fotos_preparadas, total_paginas_final=total_pags)
+    nome_download = limpar_nome_arquivo("relatorio", f"{protocolo}_{contratante}", "pdf")
+    return send_file(io.BytesIO(pdf_final), mimetype="application/pdf", as_attachment=True, download_name=nome_download)
 
 
 # ==============================================================================
-# ROTAS DA ÁREA DO CLIENTE (ACESSO PELO LINK DO CLIENTE OU LINK UNIVERSAL)
+# ROTAS DA ÁREA DO CLIENTE
 # ==============================================================================
 
 
@@ -5182,374 +5334,328 @@ def admin_gerar_relatorio():
 def cliente_home(token: str):
     cliente = obter_cliente_por_token(token)
     if not cliente:
-        return "Link inválido ou expirado (prazo de 7 dias após conclusão encerrado).", 404
+        return ("Link inválido ou expirado.", 404)
+    if cliente.get("contrato_gerado"):
+        return redirect(url_for("cliente_pos_contrato", token=token))
+    if cliente.get("proposta_aceita"):
+        return redirect(url_for("cliente_formulario", token=token))
     modulo_ini = cliente.get("modulo_pre_selecionado") or cliente.get("modulo") or "Levantamento de Dados"
-    return render_cliente(
-        cliente,
-        render_template_string(
-            CLIENTE_PROPOSTA_BODY,
-            token=token,
-            cliente=cliente,
-            proposta=cliente.get("proposta"),
-            modulos=MODULOS,
-            modulo_inicial=modulo_ini,
-        ),
+    if modulo_ini not in MODULOS:
+        modulo_ini = "Levantamento de Dados"
+    miolo = render_template_string(
+        CLIENTE_PROPOSTA_BODY,
+        token=token,
+        cliente=cliente,
+        proposta=cliente.get("proposta"),
+        modulos=MODULOS,
+        modulo_inicial=modulo_ini,
     )
-
-
-@app.route("/c/<token>/calcular", methods=["POST"])
-def cliente_calcular(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-
-    nome_razao = request.form.get("nome_razao", "").strip()
-    modulo = request.form.get("modulo", "Levantamento de Dados").strip()
-    sem_campo = eh_servico_sem_campo(modulo)
-
-    if sem_campo:
-        cidade = "Atendimento Digital"
-        uf = "SP"
-        bairro = ""
-        prazo_raw = "48 horas"
-    else:
-        cidade = request.form.get("cidade", "Piracicaba").strip() or "Piracicaba"
-        uf = normalizar_uf(request.form.get("estado", "SP"))
-        bairro = request.form.get("bairro", "").strip()
-        prazo_raw = request.form.get("prazo", "").strip()
-
-    proposta = calcular_orcamento_oculto(
-        nome_razao=nome_razao,
-        cidade=cidade,
-        bairro=bairro,
-        prazo_raw=prazo_raw,
-        modulo=modulo,
-        uf=uf,
-    )
-
-    with ESTADO_LOCK:
-        estado = _carregar_estado_locked()
-        c_reg = estado.get("clientes", {}).get(cliente["id"])
-        if c_reg:
-            pasta_antiga = c_reg.get("pasta_nome")
-            nova_pasta = slug_pasta_cliente(nome_razao, c_reg["id"])
-            if pasta_antiga and pasta_antiga != nova_pasta:
-                dir_ant = os.path.join(PASTA_CLIENTES, pasta_antiga)
-                dir_nov = os.path.join(PASTA_CLIENTES, nova_pasta)
-                if os.path.isdir(dir_ant) and not os.path.exists(dir_nov):
-                    os.rename(dir_ant, dir_nov)
-            c_reg["pasta_nome"] = nova_pasta
-            _garantir_pasta_cliente(c_reg)
-            c_reg["nome_razao"] = nome_razao
-            c_reg["modulo"] = modulo
-            c_reg["proposta"] = proposta
-            c_reg["definido_pelo_admin"] = False
-            c_reg["ultima_atualizacao"] = agora_br().strftime("%d/%m/%Y %H:%M")
-            _salvar_estado_locked(estado)
-
-    return redirect(url_for("cliente_home", token=token))
-
-
-@app.route("/c/<token>/aceitar", methods=["POST"])
-def cliente_aceitar_proposta(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-    agora = agora_br()
-    with ESTADO_LOCK:
-        estado = _carregar_estado_locked()
-        c_reg = estado.get("clientes", {}).get(cliente["id"])
-        if c_reg:
-            c_reg["proposta_aceita"] = True
-            c_reg["proposta_aceita_em"] = agora.strftime("%d/%m/%Y %H:%M")
-            c_reg["proposta_aceita_em_iso"] = agora.isoformat()
-            _salvar_estado_locked(estado)
-    return redirect(url_for("cliente_formulario", token=token))
+    return render_cliente(token, miolo, cliente=cliente)
 
 
 @app.route("/c/<token>/proposta.pdf")
-def cliente_baixar_proposta_pdf(token: str):
+def cliente_proposta_pdf(token: str):
     cliente = obter_cliente_por_token(token)
     if not cliente:
-        return "Link inválido ou expirado.", 404
+        return ("Link inválido ou expirado.", 404)
     if not cliente.get("proposta"):
-        return redirect(url_for("cliente_home", token=token))
+        modulo_ref = cliente.get("modulo") or cliente.get("modulo_pre_selecionado") or "Investigação Social"
+        cliente["proposta"] = calcular_orcamento_oculto(
+            nome_razao=cliente.get("nome_razao") or "Cliente",
+            cidade="Piracicaba",
+            bairro="",
+            prazo_raw="20 dias corridos",
+            modulo=modulo_ref,
+            uf="SP",
+            dias_campo=7,
+        )
     pdf_bytes = gerar_pdf_proposta_bytes(cliente)
-    nome_dl = limpar_nome_arquivo("Proposta_AIC", cliente.get("nome_razao") or token)
-    return send_file(io.BytesIO(pdf_bytes), mimetype="application/pdf", as_attachment=True, download_name=nome_dl)
+    nome_arq = limpar_nome_arquivo("proposta", (cliente.get("proposta") or {}).get("cliente") or cliente.get("nome_razao") or token, "pdf")
+    return send_file(io.BytesIO(pdf_bytes), mimetype="application/pdf", as_attachment=True, download_name=nome_arq)
 
 
-@app.route("/c/<token>/formulario", methods=["GET", "POST"])
+@app.route("/c/<token>/calcular", methods=["POST"])
+def cliente_calcular_proposta(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    nome_razao = (request.form.get("nome_razao") or "").strip()
+    modulo_raw = (request.form.get("modulo") or cliente.get("modulo_pre_selecionado") or "Levantamento de Dados").strip()
+    modulo = modulo_raw if modulo_raw in MODULOS else "Levantamento de Dados"
+    sem_campo = eh_servico_sem_campo(modulo)
+
+    if sem_campo:
+        cidade = "Piracicaba"
+        uf = "SP"
+        bairro = ""
+        prazo = "48 horas"
+    else:
+        cidade = (request.form.get("cidade") or "").strip()
+        uf = normalizar_uf(request.form.get("estado") or request.form.get("uf") or "SP")
+        bairro = (request.form.get("bairro") or "").strip()
+        prazo = (request.form.get("prazo") or "").strip()
+
+    prop = calcular_orcamento_oculto(
+        nome_razao=nome_razao,
+        cidade=cidade,
+        bairro=bairro,
+        prazo_raw=prazo,
+        modulo=modulo,
+        uf=uf,
+        dias_campo=7,
+    )
+    with ESTADO_LOCK:
+        est = _carregar_estado_locked()
+        c_ref = est["clientes"][cliente["id"]]
+        c_ref["nome_razao"] = nome_razao
+        c_ref["modulo"] = modulo
+        c_ref["proposta"] = prop
+        c_ref["definido_pelo_admin"] = False
+        c_ref["pasta_nome"] = slug_pasta_cliente(nome_razao or "cliente", c_ref["id"])
+        _garantir_pasta_cliente(c_ref)
+        c_ref["ultima_atualizacao"] = agora_br().strftime("%d/%m/%Y %H:%M")
+        _salvar_estado_locked(est)
+    return redirect(url_for("cliente_home", token=token))
+
+
+@app.route("/c/<token>/limpar-orcamento", methods=["POST"])
+def cliente_limpar_orcamento(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    with ESTADO_LOCK:
+        est = _carregar_estado_locked()
+        c_ref = est["clientes"][cliente["id"]]
+        if not c_ref.get("definido_pelo_admin"):
+            c_ref["proposta"] = None
+            c_ref["proposta_aceita"] = False
+            c_ref["ultima_atualizacao"] = agora_br().strftime("%d/%m/%Y %H:%M")
+            _salvar_estado_locked(est)
+    return redirect(url_for("cliente_home", token=token))
+
+
+@app.route("/c/<token>/aceitar-proposta", methods=["POST"])
+def cliente_aceitar_proposta(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    agora = agora_br()
+    with ESTADO_LOCK:
+        est = _carregar_estado_locked()
+        c_ref = est["clientes"][cliente["id"]]
+        if not c_ref.get("proposta"):
+            modulo_ref = c_ref.get("modulo") or c_ref.get("modulo_pre_selecionado") or "Investigação Social"
+            c_ref["proposta"] = calcular_orcamento_oculto(
+                nome_razao=c_ref.get("nome_razao") or "Cliente",
+                cidade="Piracicaba",
+                bairro="",
+                prazo_raw="20 dias corridos",
+                modulo=modulo_ref,
+                uf="SP",
+                dias_campo=7,
+            )
+        c_ref["proposta_aceita"] = True
+        c_ref["proposta_aceita_em"] = agora.strftime("%d/%m/%Y %H:%M")
+        c_ref["proposta_aceita_em_iso"] = agora.isoformat()
+        c_ref["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+        _salvar_estado_locked(est)
+    return redirect(url_for("cliente_formulario", token=token))
+
+
+@app.route("/c/<token>/formulario")
 def cliente_formulario(token: str):
     cliente = obter_cliente_por_token(token)
     if not cliente:
-        return "Link inválido ou expirado.", 404
+        return ("Link inválido ou expirado.", 404)
+    if cliente.get("contrato_gerado"):
+        return redirect(url_for("cliente_pos_contrato", token=token))
+    if not cliente.get("proposta_aceita"):
+        return redirect(url_for("cliente_home", token=token))
+    miolo = render_template_string(CLIENTE_FORMULARIO_BODY, token=token, cliente=cliente)
+    return render_cliente(token, miolo, cliente=cliente)
 
+
+@app.route("/c/<token>/gerar-contrato", methods=["POST"])
+def cliente_gerar_contrato(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
     prop = cliente.get("proposta") or {}
-    modulo_atual = prop.get("modulo") or cliente.get("modulo") or "Trabalhista"
+    modulo_atual = prop.get("modulo") or cliente.get("modulo") or cliente.get("modulo_pre_selecionado") or "Trabalhista"
     sem_campo = eh_servico_sem_campo(modulo_atual)
+    inv_nome = (request.form.get("investigado_nome") or "").strip()
+    inv_tel = (request.form.get("investigado_telefone") or "").strip()
+    inv_cpf = (request.form.get("investigado_cpf") or "").strip()
 
-    if request.method == "POST":
-        inv_nome = request.form.get("investigado_nome", "").strip()
-        inv_tel = request.form.get("investigado_telefone", "").strip()
-        inv_cpf = request.form.get("investigado_cpf", "").strip()
-        telefone_cliente = request.form.get("telefone", "").strip()
-        partes_alvo = [f"Nome: {inv_nome}"] if inv_nome else []
-        if inv_tel:
-            partes_alvo.append(f"Telefone: {inv_tel}")
-        if inv_cpf:
-            partes_alvo.append(f"CPF: {inv_cpf}")
-        alvo_resumo = " | ".join(partes_alvo)
+    partes_alvo = []
+    if inv_nome:
+        partes_alvo.append(f"Nome: {inv_nome}")
+    if inv_tel:
+        partes_alvo.append(f"Telefone: {inv_tel}")
+    if inv_cpf:
+        partes_alvo.append(f"CPF: {inv_cpf}")
+    alvo_resumo = " | ".join(partes_alvo)
 
-        dados_contrato = {
-            "modulo": modulo_atual,
-            "razao_social": request.form.get("razao_social", "").strip() or cliente.get("nome_razao") or "Contratante",
-            "cnpj_cpf": request.form.get("cnpj_cpf", "").strip(),
-            "inscricao_estadual": request.form.get("inscricao_estadual", "").strip(),
-            "logradouro": request.form.get("logradouro", "").strip(),
-            "bairro": request.form.get("bairro", "").strip(),
-            "cidade_uf": request.form.get("cidade_uf", "Piracicaba/SP").strip(),
-            "cep": request.form.get("cep", "").strip(),
-            "telefone": telefone_cliente,
-            "email": request.form.get("email", "").strip(),
-            "rep_nome": request.form.get("rep_nome", "").strip(),
-            "investigado_nome": inv_nome,
-            "investigado_telefone": inv_tel,
-            "investigado_cpf": inv_cpf,
-            "alvo_bem": alvo_resumo,
-            "valor_total": prop.get("investimento") or "A combinar",
-            "prazo_dias": "48 horas" if sem_campo else (prop.get("prazo_dias") or PRAZO_PADRAO_CASO),
-            "foro": "Piracicaba/SP",
-        }
-        pdf_bytes = gerar_pdf_contrato_bytes(dados_contrato)
-
-        with ESTADO_LOCK:
-            estado = _carregar_estado_locked()
-            c_reg = estado.get("clientes", {}).get(cliente["id"])
-            if c_reg:
-                pasta_dir = _garantir_pasta_cliente(c_reg)
-                with open(os.path.join(pasta_dir, "contrato.pdf"), "wb") as f:
-                    f.write(pdf_bytes)
-                if telefone_cliente:
-                    c_reg["telefone_cliente"] = telefone_cliente
-                c_reg["contrato_gerado"] = True
-                c_reg["contrato_gerado_em"] = agora_br().strftime("%d/%m/%Y %H:%M")
-                c_reg["formulario_dados"] = None
-                _salvar_estado_locked(estado)
-
-        return redirect(url_for("cliente_contrato", token=token, lembrete="1"))
-
-    return render_cliente(
-        cliente,
-        render_template_string(
-            CLIENTE_FORMULARIO_BODY,
-            token=token,
-            proposta=prop,
-            modulo_atual=modulo_atual,
-            sem_campo=sem_campo,
-        ),
-    )
-
-
-@app.route("/c/<token>/contrato")
-def cliente_contrato(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-    lembrete = request.args.get("lembrete") == "1"
-    aviso_contrato = "Contrato assinado salvo com sucesso na pasta da A.I.C." if request.args.get("assinado_salvo") == "1" else ""
-    nome_cli = cliente.get("nome_razao") or "Cliente"
-    modulo_cli = cliente.get("modulo") or "Investigação Particular"
-    msg_wpp_contrato = (
-        f"Olá A.I.C! Segue o contrato assinado em PDF referente ao caso de {nome_cli} ({modulo_cli})."
-    )
-    link_wpp_contrato = _montar_url_whatsapp_saida(f"55{TELEFONE_CONTATO_DIGITOS}", msg_wpp_contrato)
-    return render_cliente(
-        cliente,
-        render_template_string(
-            CLIENTE_CONTRATO_BODY,
-            token=token,
-            cliente=cliente,
-            contrato_gerado=bool(cliente.get("contrato_gerado")),
-            lembrete_assinatura=lembrete,
-            aviso_contrato=aviso_contrato,
-            link_wpp_contrato=link_wpp_contrato,
-        ),
-    )
-
-
-@app.route("/c/<token>/contrato-assinado", methods=["POST"])
-def cliente_enviar_contrato_assinado(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-
-    arq = request.files.get("arquivo_contrato_assinado")
-    if not arq or not arq.filename:
-        return redirect(url_for("cliente_contrato", token=token))
-
+    dados_contrato = {
+        "modulo": modulo_atual,
+        "razao_social": (request.form.get("razao_social") or cliente.get("nome_razao") or "").strip(),
+        "cnpj_cpf": (request.form.get("cnpj_cpf") or "").strip(),
+        "telefone": (request.form.get("telefone") or "").strip(),
+        "email": (request.form.get("email") or "").strip(),
+        "logradouro": (request.form.get("logradouro") or "").strip(),
+        "bairro": (request.form.get("bairro") or prop.get("bairro") or "").strip(),
+        "cidade_uf": (request.form.get("cidade_uf") or "Piracicaba/SP").strip(),
+        "cep": (request.form.get("cep") or "").strip(),
+        "investigado_nome": inv_nome,
+        "investigado_telefone": inv_tel,
+        "investigado_cpf": inv_cpf,
+        "alvo_bem": alvo_resumo,
+        "prazo_dias": "48 horas" if sem_campo else (prop.get("prazo_dias") or "20 dias corridos"),
+        "valor_total": str(prop.get("valor_numerico") or ""),
+        "foro": "Piracicaba/SP",
+    }
+    pdf_bytes = gerar_pdf_contrato_bytes(dados_contrato)
     agora = agora_br()
     with ESTADO_LOCK:
-        estado = _carregar_estado_locked()
-        c_reg = estado.get("clientes", {}).get(cliente["id"])
-        if c_reg:
-            pasta_dir = _garantir_pasta_cliente(c_reg)
-            nome_arq = "contrato_assinado.pdf"
-            arq.save(os.path.join(pasta_dir, nome_arq))
-            c_reg["contrato_assinado_arquivo"] = nome_arq
-            c_reg["contrato_assinado_em"] = agora.strftime("%d/%m/%Y %H:%M")
-            c_reg["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
-            _salvar_estado_locked(estado)
+        est = _carregar_estado_locked()
+        c_ref = est["clientes"][cliente["id"]]
+        if dados_contrato["razao_social"]:
+            c_ref["nome_razao"] = dados_contrato["razao_social"]
+        if dados_contrato["telefone"]:
+            c_ref["telefone_cliente"] = dados_contrato["telefone"]
+        c_ref["pasta_nome"] = slug_pasta_cliente(c_ref["nome_razao"] or "cliente", c_ref["id"])
+        pasta = _garantir_pasta_cliente(c_ref)
+        nome_contrato = limpar_nome_arquivo("contrato", c_ref.get("nome_razao") or cliente["id"], "pdf")
+        with open(os.path.join(pasta, nome_contrato), "wb") as f:
+            f.write(pdf_bytes)
+        c_ref["formulario_dados"] = None
+        c_ref["contrato_gerado"] = True
+        c_ref["contrato_gerado_em"] = agora.strftime("%d/%m/%Y %H:%M")
+        c_ref["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+        _salvar_estado_locked(est)
+    return redirect(url_for("cliente_pos_contrato", token=token))
 
-    nome_cli = cliente.get("nome_razao") or "Cliente"
-    modulo_cli = cliente.get("modulo") or "Investigação Particular"
-    msg_wpp = (
-        f"Olá A.I.C! Acabei de salvar o contrato assinado em PDF no sistema ({nome_cli} - {modulo_cli})."
-    )
-    return redirect(_montar_url_whatsapp_saida(f"55{TELEFONE_CONTATO_DIGITOS}", msg_wpp))
 
-
-@app.route("/c/<token>/pagamento", methods=["GET", "POST"])
-def cliente_pagamento(token: str):
+@app.route("/c/<token>/pos-contrato")
+def cliente_pos_contrato(token: str):
     cliente = obter_cliente_por_token(token)
     if not cliente:
-        return "Link inválido ou expirado.", 404
-
+        return ("Link inválido ou expirado.", 404)
+    if not cliente.get("contrato_gerado"):
+        return redirect(url_for("cliente_home", token=token))
     prop = cliente.get("proposta") or {}
-    valor_total = float(prop.get("valor_numerico") or 500.00)
-    modalidade = (request.values.get("modalidade") or "50_50").strip()
-    if modalidade not in ("50_50", "parcelado"):
-        modalidade = "50_50"
-    try:
-        parcelas = max(2, min(12, int(request.values.get("parcelas") or 2)))
-    except ValueError:
-        parcelas = 2
-
-    if modalidade == "50_50":
-        valor_pix = round(valor_total / 2.0, 2)
-        descricao_plano = "50/50% (2 vezes — entrada de 50%)"
-    else:
-        valor_pix = round(valor_total, 2)
-        descricao_plano = f"Parcelado no banco do cliente ({parcelas}x — valor integral do PIX)"
-
-    txid = re.sub(r"[^A-Za-z0-9]", "", cliente.get("id") or "AIC")[:20] or "AICPIX"
-    codigo_pix = gerar_codigo_pix_copia_cola(valor=valor_pix, txid=txid)
-    aviso_pagamento = "Comprovante salvo na pasta da A.I.C com sucesso." if request.args.get("comprovante_salvo") == "1" else ""
-
-    nome_cli = cliente.get("nome_razao") or "Cliente"
-    msg_comp = (
-        f"Olá A.I.C! Segue o comprovante de pagamento PIX de {formatar_brl(valor_pix)} "
-        f"({descricao_plano}) referente ao caso de {nome_cli}."
+    sinal_val = float(prop.get("sinal_50") or 0.0)
+    sinal_fmt = formatar_brl(sinal_val)
+    pix_code = gerar_codigo_pix_copia_cola(sinal_val if sinal_val > 0 else 1.0, txid="AIC50")
+    st_rel = status_relatorio_cliente(cliente)
+    miolo = render_template_string(
+        CLIENTE_POS_CONTRATO_BODY,
+        token=token,
+        cliente=cliente,
+        sinal_fmt=sinal_fmt,
+        pix_copia_cola=pix_code,
+        st_rel=st_rel,
+        erro_envio="",
     )
-    link_comprovante_wpp = _montar_url_whatsapp_saida(f"55{TELEFONE_CONTATO_DIGITOS}", msg_comp)
-
-    return render_cliente(
-        cliente,
-        render_template_string(
-            CLIENTE_PAGAMENTO_BODY,
-            token=token,
-            cliente=cliente,
-            valor_total_fmt=formatar_brl(valor_total),
-            valor_parcela_fmt=formatar_brl(valor_pix),
-            chave_pix=CHAVE_PIX_PAGAMENTO,
-            favorecido_pix=RECEBEDOR_PIX_NOME,
-            modalidade=modalidade,
-            parcelas=parcelas,
-            descricao_plano=descricao_plano,
-            codigo_pix=codigo_pix,
-            aviso_pagamento=aviso_pagamento,
-            link_comprovante_wpp=link_comprovante_wpp,
-        ),
-    )
-
-
-@app.route("/c/<token>/comprovante", methods=["POST"])
-def cliente_salvar_comprovante(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-
-    arq = request.files.get("arquivo_comprovante")
-    if not arq or not arq.filename:
-        return redirect(url_for("cliente_pagamento", token=token))
-
-    ext = os.path.splitext(arq.filename)[1].lower()
-    if ext not in (".pdf", ".png", ".jpg", ".jpeg", ".webp"):
-        ext = ".pdf"
-
-    agora = agora_br()
-    with ESTADO_LOCK:
-        estado = _carregar_estado_locked()
-        c_reg = estado.get("clientes", {}).get(cliente["id"])
-        if c_reg:
-            pasta_dir = _garantir_pasta_cliente(c_reg)
-            nome_arq = f"comprovante_pix{ext}"
-            arq.save(os.path.join(pasta_dir, nome_arq))
-            c_reg["comprovante_arquivo"] = nome_arq
-            c_reg["comprovante_em"] = agora.strftime("%d/%m/%Y %H:%M")
-            c_reg["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
-            _salvar_estado_locked(estado)
-
-    prop = cliente.get("proposta") or {}
-    valor_total = float(prop.get("valor_numerico") or 500.00)
-    modalidade = (request.form.get("modalidade") or "50_50").strip()
-    valor_pix = round(valor_total / 2.0, 2) if modalidade == "50_50" else round(valor_total, 2)
-    nome_cli = cliente.get("nome_razao") or "Cliente"
-    msg_comp = (
-        f"Olá A.I.C! Acabei de salvar o comprovante de pagamento PIX de {formatar_brl(valor_pix)} "
-        f"no sistema referente ao caso de {nome_cli}."
-    )
-    return redirect(_montar_url_whatsapp_saida(f"55{TELEFONE_CONTATO_DIGITOS}", msg_comp))
+    return render_cliente(token, miolo, cliente=cliente)
 
 
 @app.route("/c/<token>/contrato.pdf")
-def cliente_baixar_contrato_pdf(token: str):
+def cliente_baixar_contrato_gerado(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente or not cliente.get("contrato_gerado"):
+        return ("Contrato não disponível.", 404)
+    pasta = _garantir_pasta_cliente(cliente)
+    nome_contrato = limpar_nome_arquivo("contrato", cliente.get("nome_razao") or cliente["id"], "pdf")
+    caminho = os.path.join(pasta, nome_contrato)
+    if not os.path.exists(caminho):
+        return ("Arquivo de contrato não encontrado.", 404)
+    return send_file(caminho, mimetype="application/pdf", as_attachment=True, download_name=nome_contrato)
+
+
+@app.route("/c/<token>/enviar-documentos", methods=["POST"])
+def cliente_enviar_documentos(token: str):
     cliente = obter_cliente_por_token(token)
     if not cliente:
-        return "Link inválido ou expirado.", 404
-    caminho = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], "contrato.pdf")
-    if not os.path.exists(caminho):
-        return "Contrato ainda não gerado.", 404
-    nome_dl = limpar_nome_arquivo("Contrato_AIC", cliente.get("nome_razao") or token)
-    return send_file(caminho, mimetype="application/pdf", as_attachment=True, download_name=nome_dl)
+        return ("Link inválido ou expirado.", 404)
+    arq_contrato = request.files.get("contrato_assinado")
+    arq_comp = request.files.get("comprovante_pix")
+    if not arq_contrato or not arq_contrato.filename or not arq_comp or not arq_comp.filename:
+        prop = cliente.get("proposta") or {}
+        sinal_val = float(prop.get("sinal_50") or 0.0)
+        sinal_fmt = formatar_brl(sinal_val)
+        pix_code = gerar_codigo_pix_copia_cola(sinal_val if sinal_val > 0 else 1.0, txid="AIC50")
+        st_rel = status_relatorio_cliente(cliente)
+        miolo = render_template_string(
+            CLIENTE_POS_CONTRATO_BODY,
+            token=token,
+            cliente=cliente,
+            sinal_fmt=sinal_fmt,
+            pix_copia_cola=pix_code,
+            st_rel=st_rel,
+            erro_envio="Anexe o contrato assinado em PDF e o comprovante do Pix.",
+        )
+        return render_cliente(token, miolo, cliente=cliente)
+
+    agora = agora_br()
+    with ESTADO_LOCK:
+        est = _carregar_estado_locked()
+        c_ref = est["clientes"][cliente["id"]]
+        pasta = _garantir_pasta_cliente(c_ref)
+        nome_ass = limpar_nome_arquivo("contrato_assinado", c_ref.get("nome_razao") or cliente["id"], "pdf")
+        arq_contrato.save(os.path.join(pasta, nome_ass))
+        ext_comp = os.path.splitext(arq_comp.filename)[1].lower().lstrip(".") or "jpg"
+        nome_comp = limpar_nome_arquivo("comprovante_pix", c_ref.get("nome_razao") or cliente["id"], ext_comp)
+        arq_comp.save(os.path.join(pasta, nome_comp))
+        c_ref["contrato_assinado_arquivo"] = nome_ass
+        c_ref["contrato_assinado_em"] = agora.strftime("%d/%m/%Y %H:%M")
+        c_ref["comprovante_arquivo"] = nome_comp
+        c_ref["comprovante_em"] = agora.strftime("%d/%m/%Y %H:%M")
+        c_ref["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+        _salvar_estado_locked(est)
+    return redirect(url_for("cliente_pos_contrato", token=token))
 
 
 @app.route("/c/<token>/relatorio")
 def cliente_relatorio(token: str):
     cliente = obter_cliente_por_token(token)
     if not cliente:
-        return "Link inválido ou expirado.", 404
-    status_rel = status_relatorio_cliente(cliente)
-    return render_cliente(
-        cliente,
-        render_template_string(CLIENTE_RELATORIO_BODY, token=token, cliente=cliente, status_rel=status_rel),
-    )
+        return ("Link inválido ou expirado.", 404)
+    st_rel = status_relatorio_cliente(cliente)
+    miolo = render_template_string(CLIENTE_RELATORIO_BODY, token=token, cliente=cliente, st_rel=st_rel)
+    return render_cliente(token, miolo, cliente=cliente)
 
 
-@app.route("/c/<token>/relatorio.pdf")
-def cliente_baixar_relatorio_pdf(token: str):
+@app.route("/c/<token>/baixar-relatorio")
+def cliente_baixar_relatorio(token: str):
     cliente = obter_cliente_por_token(token)
     if not cliente:
-        return "Link inválido ou expirado.", 404
-    status_rel = status_relatorio_cliente(cliente)
-    if not status_rel["relatorio_disponivel"]:
-        return "Relatório ainda não disponível.", 403
-    caminho = os.path.join(PASTA_CLIENTES, cliente["pasta_nome"], cliente["relatorio_arquivo"])
+        return ("Link inválido ou expirado.", 404)
+    st_rel = status_relatorio_cliente(cliente)
+    if not st_rel["relatorio_disponivel"] or not cliente.get("relatorio_arquivo"):
+        return redirect(url_for("cliente_relatorio", token=token))
+    caminho = os.path.join(PASTA_CLIENTES, _garantir_pasta_cliente(cliente), cliente["relatorio_arquivo"])
     if not os.path.exists(caminho):
-        return "Arquivo de relatório não encontrado.", 404
-    nome_dl = limpar_nome_arquivo("Relatorio_AIC", cliente.get("nome_razao") or token)
-    return send_file(caminho, mimetype="application/pdf", as_attachment=True, download_name=nome_dl)
+        return ("Arquivo do relatório não encontrado.", 404)
+    return send_file(caminho, mimetype="application/pdf", as_attachment=True, download_name=cliente["relatorio_arquivo"])
 
 
 @app.route("/<slug_mod>")
-def universal_entrada(slug_mod: str):
-    modulo_match = modulo_por_slug(slug_mod)
-    if not modulo_match:
-        return "Link não encontrado.", 404
-    novo = criar_novo_link_cliente(modulo_inicial=modulo_match, origem_universal=True)
-    return redirect(url_for("cliente_home", token=novo["token"]))
+def cliente_universal_por_modulo(slug_mod: str):
+    modulo_encontrado = modulo_por_slug(slug_mod)
+    if not modulo_encontrado:
+        return ("Página não encontrada.", 404)
+    registro = criar_novo_link_cliente(modulo_inicial=modulo_encontrado, origem_universal=True)
+    return redirect(url_for("cliente_home", token=registro["token"]))
+
+
+@app.route("/link-universal")
+@app.route("/cliente-universal")
+def cliente_universal_raiz():
+    registro = criar_novo_link_cliente(modulo_inicial="Levantamento de Dados", origem_universal=True)
+    return redirect(url_for("cliente_home", token=registro["token"]))
 
 
 if __name__ == "__main__":
-    porta = int(os.environ.get("PORT", 8080))
-    app.run(host="0.0.0.0", port=porta)
+    port = int(os.environ.get("PORT", "8080"))
+    app.run(host="0.0.0.0", port=port, debug=False)
