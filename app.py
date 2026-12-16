@@ -6121,5 +6121,6 @@ if __name__ == "__main__":
     os.makedirs(PASTA_CLIENTES, exist_ok=True)
     carregar_e_limpar_estado()
     carregar_contatos_sp()
+    carregar_diretorio_contatos()
     porta = int(os.environ.get("PORT", "8080"))
     app.run(host="0.0.0.0", port=porta, debug=False)
