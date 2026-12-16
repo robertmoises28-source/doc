@@ -3537,6 +3537,7 @@ HTML_ADMIN_BASE = """<!doctype html>
       <a class="nav-btn {{ 'ativo' if aba == 'relatorios' else '' }}" href="/admin/relatorios">RELATÓRIOS PDF</a>
       <a class="nav-btn {{ 'ativo' if aba == 'prospeccao' else '' }}" href="/admin/prospeccao">PROSPECÇÃO</a>
       <a class="nav-btn {{ 'ativo' if aba == 'contatos_sp' else '' }}" href="/admin/contatos-sp">CONTATOS SP (INVESTIGAÇÃO)</a>
+      <a class="nav-btn {{ 'ativo' if aba == 'contatos' else '' }}" href="/admin/contatos">CONTATOS</a>
     </aside>
     <main class="main">
       <div class="topbar">
