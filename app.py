@@ -63,7 +63,6 @@ PASTA_CLIENTES = os.path.join(PASTA_DADOS, "clientes")
 ARQUIVO_ESTADO = os.path.join(PASTA_DADOS, "estado_unificado.json")
 ARQUIVO_CONTATOS_SP = os.path.join(PASTA_DADOS, "contatos_sp_investigacao.json")
 CAMINHO_LOGO = os.path.join(PASTA_BASE, "logo-aic.jpg")
-ARQUIVO_DIRETORIO_CONTATOS = os.path.join(PASTA_DADOS, "diretorio_contatos_aic.json")
 
 BASE_LAT = -22.6940472
 BASE_LON = -47.6552268
@@ -120,52 +119,220 @@ CACHE_PROSPECCAO: dict[str, list[dict]] = {}
 DDDS_SAO_PAULO = {"11", "12", "13", "14", "15", "16", "17", "18", "19"}
 
 CRITERIOS_SP_INVESTIGACAO = {
-    "advocacia_familia": {
-        "label": "Advocacia — Família / Divórcio / Guarda / Sucessões",
+    "advocacia": {
+        "label": "1. Escritórios de Advocacia (Direito de Família, Sucessões e Trabalhista)",
         "prioridade": "ALTA",
         "termos_busca": [
             "escritorio de advocacia",
             "advogados direito de familia",
-            "advocacia",
-        ],
-    },
-    "advocacia_trabalhista": {
-        "label": "Advocacia — Trabalhista / Empresarial",
-        "prioridade": "ALTA",
-        "termos_busca": [
             "advocacia trabalhista",
-            "advogado trabalhista",
-            "advocacia empresarial",
         ],
     },
-    "corporativo_rh": {
-        "label": "Empresas — RH / Compliance / Auditoria Interna",
-        "prioridade": "MÉDIA",
-        "termos_busca": [
-            "recursos humanos",
-            "consultoria empresarial",
-            "contabilidade",
-        ],
-    },
-    "logistica_seguros": {
-        "label": "Logística / Transportadoras / Seguradoras / Frota",
+    "logistica": {
+        "label": "2. Logística, Transportadoras e Centros de Distribuição",
         "prioridade": "ALTA",
         "termos_busca": [
             "transportadora",
-            "corretora de seguros",
             "logistica",
+            "centro de distribuicao",
         ],
     },
-    "localizacao_bens": {
-        "label": "Cobrança / Recuperação de Crédito / Localização",
+    "seguranca_privada": {
+        "label": "3. Segurança Privada, Vigilância e Prevenção de Perdas",
+        "prioridade": "ALTA",
+        "termos_busca": [
+            "seguranca privada",
+            "vigilancia patrimonial",
+            "monitoramento alarmes",
+        ],
+    },
+    "industrias": {
+        "label": "4. Indústrias (Metalmecânica, Automotiva, Bens de Capital e Papel/Química)",
         "prioridade": "MÉDIA",
         "termos_busca": [
-            "assessoria de cobranca",
-            "recuperacao de credito",
-            "imobiliaria",
+            "industria metalurgica",
+            "industria automotiva",
+            "fabrica",
+        ],
+    },
+    "agronegocio": {
+        "label": "5. Agronegócio, Usinas Sucroenergéticas e Cooperativas",
+        "prioridade": "MÉDIA",
+        "termos_busca": [
+            "usina sucroenergetica",
+            "cooperativa agricola",
+            "agronegocio",
+        ],
+    },
+    "varejo_atacado": {
+        "label": "6. Varejo, Supermercados e Redes Atacadistas",
+        "prioridade": "ALTA",
+        "termos_busca": [
+            "supermercado",
+            "atacadista",
+            "rede varejista",
+        ],
+    },
+    "construtoras": {
+        "label": "7. Construtoras, Incorporadoras e Engenharia",
+        "prioridade": "ALTA",
+        "termos_busca": [
+            "construtora",
+            "incorporadora",
+            "engenharia civil",
+        ],
+    },
+    "seguradoras_saude_financas": {
+        "label": "8. Seguradoras, Saúde (Hospitais/Planos) e Instituições Financeiras",
+        "prioridade": "ALTA",
+        "termos_busca": [
+            "hospital",
+            "plano de saude",
+            "seguradora",
         ],
     },
 }
+
+# Base consolidada extraída do Diretório Geral B2B (122 empresas/escritórios - Piracicaba e Região)
+DIRETORIO_B2B_INICIAL = [
+    # 1. Escritórios de Advocacia (41)
+    {"nome": "Advocacia Godoy", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Moraes Barros, 956 - Centro", "telefone": "(19) 3433-7202", "whatsapp_info": "Sim - (19) 3433-7202", "site": "advocaciagodoy.com"},
+    {"nome": "Advocacia Ávila - Dr. Cristiano Ávila", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Prudente de Morais, 459 - 2º Andar - Centro", "telefone": "(11) 98519-3150", "whatsapp_info": "Sim - (11) 98519-3150", "site": "advocaciaavila.com"},
+    {"nome": "Mariane Marçal de Araujo Advocacia", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. João Oliveira Algodoal, 12 - Sl 4 - Jd. Elite", "telefone": "(19) 99641-6741", "whatsapp_info": "Sim - (19) 99641-6741", "site": "Google Maps"},
+    {"nome": "Jamil Aparecido Milani Advogados", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Treze de Maio, 797 - Sl 11 - Centro", "telefone": "(19) 3435-7552", "whatsapp_info": "Sim - Google Maps", "site": "Google Maps"},
+    {"nome": "FP Advocacia Trabalhista", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Dois Córregos, 1000 - Piracicamirim", "telefone": "(19) 98355-5007", "whatsapp_info": "Sim - (19) 98355-5007", "site": "wa.me/5519983555007"},
+    {"nome": "Karoline Correia Carreira Advocacia", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Voluntários de Piracicaba, 1105 - Sl 2 - Cidade Alta", "telefone": "(19) 98955-4747", "whatsapp_info": "Sim - (19) 98955-4747", "site": "advkaroline-correia.vercel.app"},
+    {"nome": "Sabino Advogados - Família e Sucessões", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Gov. Pedro de Toledo, 1412 - Centro", "telefone": "(19) 97419-1111", "whatsapp_info": "Sim - (19) 97419-1111", "site": "instagram.com/yasminsabino.adv"},
+    {"nome": "Janaina Leite Advocacia", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Dona Francisca, 499 - Sl 8 - Vila Rezende", "telefone": "(19) 99966-1778", "whatsapp_info": "Sim - (19) 99966-1778", "site": "Google Maps"},
+    {"nome": "Luana Alexandre Bomtempo Advocacia", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Campos Salles, 1818 - S62 - Vila Boyes", "telefone": "(19) 98814-8452", "whatsapp_info": "Sim - (19) 98814-8452", "site": "instagram.com/adv.luanabomtempo"},
+    {"nome": "Dra. Ellen Sgarbiero Advocacia", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Rafael Aloisi - Piracicaba", "telefone": "(19) 98102-9844", "whatsapp_info": "Sim - (19) 98102-9844", "site": "ellensgarbiero.com.br"},
+    {"nome": "Emerson Maximo Advocacia", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Dr. João Teodoro, 1498 - Vila Rezende", "telefone": "(19) 99608-0983", "whatsapp_info": "Sim - (19) 99608-0983", "site": "maximoadvogado.com.br"},
+    {"nome": "Manfrinato e Queiroz Advocacia", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "manfrinatoequeiroz.com.br"},
+    {"nome": "Seghese Advocacia", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "segheseadvocacia.com.br"},
+    {"nome": "RH Advogados", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "rhadvogados.adv.br"},
+    {"nome": "Pollo, Oliveira & Quiles Advogados", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "poq.adv.br"},
+    {"nome": "Dr. Silas Gonçalves Mariano", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Saldanha Marinho, 1933 - Centro", "telefone": "(19) 3434-8854", "whatsapp_info": "Não (SMS/Telefone)", "site": "advogadosmariano.adv.br"},
+    {"nome": "Vicenzotto Advogados", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Treze de Maio, 797 - Sl 15 - Centro", "telefone": "(19) 3434-0000", "whatsapp_info": "Não informado", "site": "Google Maps"},
+    {"nome": "BMV Advogados (Barrichello, Masson e Venâncio)", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Santa Cruz, 674 - Alto", "telefone": "", "whatsapp_info": "Não informado", "site": "Google Maps"},
+    {"nome": "Gonzaga Franco Advogados", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Quinze de Novembro, 631 - Centro", "telefone": "", "whatsapp_info": "Não informado", "site": "Google Maps"},
+    {"nome": "Pedroso Advogados Associados", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Brasil, 1000 - Cidade Jardim", "telefone": "", "whatsapp_info": "Não informado", "site": "Google Maps"},
+    {"nome": "Marques e Marques Advogados", "criterio": "advocacia", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Dr. João Sampaio, 899 - São Judas", "telefone": "(19) 3422-7045", "whatsapp_info": "Não informado", "site": "marquesadvogados.com.br"},
+    {"nome": "ALARICO ADVOGADOS", "criterio": "advocacia", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "Av. Monte Castelo, 343 - Centro", "telefone": "(19) 3628-1110", "whatsapp_info": "Sim - (19) 99726-7890", "whatsapp_alt": "(19) 99726-7890", "site": "alaricoadvogados.com.br"},
+    {"nome": "Pereira Marangoni Advogados", "criterio": "advocacia", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "R. Santa Bárbara, 729 - Sl 42 - Centro", "telefone": "(19) 99364-9440", "whatsapp_info": "Sim - (19) 99364-9440", "site": "Google Sites"},
+    {"nome": "Carine Santana | Advogada", "criterio": "advocacia", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "R. José Fernandes Mollon, 322 - Sl 4", "telefone": "(19) 99361-3813", "whatsapp_info": "Sim - (19) 99361-3813", "site": "carinesantana.adv.br"},
+    {"nome": "Kamila Victório Advocacia", "criterio": "advocacia", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "R. Prof. Antônio Arruda Ribeiro, 85", "telefone": "(19) 98981-0323", "whatsapp_info": "Sim - (19) 98981-0323", "site": "Google Maps"},
+    {"nome": "Advocacia Jaqueline Ferreira", "criterio": "advocacia", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "Av. Alfredo Contato, 615 - Sl 01", "telefone": "(19) 98147-9956", "whatsapp_info": "Sim - (19) 98147-9956", "site": "Google Maps"},
+    {"nome": "Dutra Advogados (Dra. Claudia Dutra)", "criterio": "advocacia", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "Atendimento Regional SBO / Americana", "telefone": "(19) 99225-3854", "whatsapp_info": "Sim - (19) 99225-3854", "site": "advogadosdutra.com"},
+    {"nome": "Dra. Jaíra Roberta Azevedo Carvalho", "criterio": "advocacia", "cidade": "Americana", "uf": "SP", "endereco": "R. Princesa Isabel, 120 - Centro", "telefone": "(19) 98164-6949", "whatsapp_info": "Sim - (19) 98164-6949", "site": "Google Maps"},
+    {"nome": "Galassi e Nazatto Advogados", "criterio": "advocacia", "cidade": "Americana", "uf": "SP", "endereco": "R. Luís Delbem, 52 - Sl 03 - Vila Pavan", "telefone": "(19) 3601-1773", "whatsapp_info": "Sim - Google Maps", "site": "galassienazatto.com"},
+    {"nome": "Simone Rossi - Advogada Trabalhista", "criterio": "advocacia", "cidade": "Americana", "uf": "SP", "endereco": "R. Carioba, 20 - Centro", "telefone": "(19) 99734-0790", "whatsapp_info": "Não (SMS/Telefone)", "site": "simonerossi.adv.br"},
+    {"nome": "Ângela Morgana Advocacia", "criterio": "advocacia", "cidade": "Limeira", "uf": "SP", "endereco": "R. Emílio Kuntz Busch, 527 - Anavec", "telefone": "(19) 99740-7201", "whatsapp_info": "Sim - (19) 99740-7201", "site": "angelamorganaadvocacia.com"},
+    {"nome": "Castiglioni e Santos Advogados Associados", "criterio": "advocacia", "cidade": "Limeira", "uf": "SP", "endereco": "R. Treze de Maio, 257 - Centro", "telefone": "(19) 3441-7111", "whatsapp_info": "Sim - Google Maps", "site": "castiglioniesantos.adv.br"},
+    {"nome": "Menezes Bonato Advogados", "criterio": "advocacia", "cidade": "Limeira", "uf": "SP", "endereco": "R. Sete de Setembro, 602 - Centro", "telefone": "(19) 3444-8624", "whatsapp_info": "Sim - Google Maps", "site": "menezesbonato.adv.br"},
+    {"nome": "Dra. Raabe Ariza (Ariza & Amaral)", "criterio": "advocacia", "cidade": "Limeira", "uf": "SP", "endereco": "Limeira - SP", "telefone": "(19) 99913-0437", "whatsapp_info": "Sim - (19) 99913-0437", "site": "b12sites.com"},
+    {"nome": "Rafael Pires Advocacia", "criterio": "advocacia", "cidade": "Rio Claro", "uf": "SP", "endereco": "Av. 1, 511 - Centro", "telefone": "(19) 99624-7676", "whatsapp_info": "Sim - (19) 99624-7676", "site": "wa.me/5519996247676"},
+    {"nome": "Caroline Filier Beloto Advocacia", "criterio": "advocacia", "cidade": "Rio Claro", "uf": "SP", "endereco": "Av. 9, 625 - Saúde", "telefone": "(19) 98226-9181", "whatsapp_info": "Sim - (19) 98226-9181", "site": "carolinebeloto.com.br"},
+    {"nome": "Dra. Amanda Gaino Franco Bregadioli", "criterio": "advocacia", "cidade": "Rio Claro", "uf": "SP", "endereco": "R. 8, 1035 - Centro", "telefone": "(19) 98128-4300", "whatsapp_info": "Sim - (19) 98128-4300", "site": "escritorio-online.com"},
+    {"nome": "Advocacia Maschietto (Dr. Clovis Maschietto)", "criterio": "advocacia", "cidade": "Capivari", "uf": "SP", "endereco": "R. Cel. Delfino, 134 - Centro", "telefone": "(19) 98136-9460", "whatsapp_info": "Sim - (19) 98136-9460", "site": "clovismaschietto.com"},
+    {"nome": "Dr. Juliano Lacerda Advocacia", "criterio": "advocacia", "cidade": "Capivari", "uf": "SP", "endereco": "R. André de Melo, 286 - Centro", "telefone": "(19) 98958-8576", "whatsapp_info": "Sim - (19) 98958-8576", "site": "lacerdaadvocacia.com.br"},
+    {"nome": "Advocacia Pereira", "criterio": "advocacia", "cidade": "Capivari", "uf": "SP", "endereco": "R. João Vaz, 681 - Centro", "telefone": "(19) 99343-6566", "whatsapp_info": "Sim - (19) 99343-6566", "site": "advocaciapereirasp.com.br"},
+    {"nome": "Milena Carvalho Advocacia", "criterio": "advocacia", "cidade": "Capivari", "uf": "SP", "endereco": "Av. Piratininga, 508 - Sl 04 - Vila Souza", "telefone": "(19) 98919-7138", "whatsapp_info": "Sim - (19) 98919-7138", "site": "Instagram"},
+
+    # 2. Logística, Transportadoras e Centros de Distribuição (29)
+    {"nome": "Fernando Express Transportadora", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "(19) 99700-5176", "whatsapp_info": "Sim - (19) 99700-5176", "site": "fernandoexpress.com.br"},
+    {"nome": "CIA Cargas Transportes e Logística", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Paulo Luiz Colognese, 190 - Santa Rosa", "telefone": "(19) 99721-7595", "whatsapp_info": "Sim - (19) 99721-7595", "site": "ciacargas.com.br"},
+    {"nome": "Marije Logística e Transportes", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. José Pinto de Almeida, 149 - Sl 05", "telefone": "(19) 3421-5351", "whatsapp_info": "Sim - (19) 99212-5551", "whatsapp_alt": "(19) 99212-5551", "site": "marije.com.br"},
+    {"nome": "Move Express - Fretes e Logística", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Dr. Paulo de Moraes, 555 - Centro", "telefone": "(19) 99234-9565", "whatsapp_info": "Sim - (19) 99234-9565", "site": "moveentregas.com.br"},
+    {"nome": "Queiroz Transportes", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "(19) 99493-2413", "whatsapp_info": "Sim - (19) 99493-2413", "site": "Google Maps"},
+    {"nome": "TransD Transportes", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "(19) 3422-0648", "whatsapp_info": "Sim - (19) 99728-8637", "whatsapp_alt": "(19) 99728-8637", "site": "piracicabafacil.com.br"},
+    {"nome": "Barela Transportes", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "(19) 99698-8630", "whatsapp_info": "Sim - (19) 99698-8630", "site": "piracicabafacil.com.br"},
+    {"nome": "CPA Express Logística", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "cpaexpress.com.br"},
+    {"nome": "Courier Express Logística", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "courierexpress.com.br"},
+    {"nome": "STEEL LOG Piracicaba", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "Rod. SP-127, Km 26 - Pq. São Jorge", "telefone": "(19) 3185-0441", "whatsapp_info": "Não informado", "site": "steellog.com.br"},
+    {"nome": "STE Transportes S.A.", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Luiz Silveira Pedreira, 100 - Capim Fino", "telefone": "(19) 3052-8300", "whatsapp_info": "Não informado", "site": "stetransportes.com.br"},
+    {"nome": "Novamérica Transportes", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Alexandre Herculano, 120 - Vila Monteiro", "telefone": "(19) 3422-2556", "whatsapp_info": "Não informado", "site": "novamericatransportes.com.br"},
+    {"nome": "Piralog Logística", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Frei Honório Franco, 90 - Jd. Abaeté", "telefone": "", "whatsapp_info": "Não informado", "site": "piralog.com.br"},
+    {"nome": "Glovis Brasil Logística Ltda.", "criterio": "logistica", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "(19) 3430-5467", "whatsapp_info": "Não informado", "site": "ANTT/HiperTMS"},
+    {"nome": "Luzardi Transportes Ltda.", "criterio": "logistica", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "R. do Café, 676 - Jardim Pérola", "telefone": "(19) 3457-1067", "whatsapp_info": "Sim - Google Maps", "site": "luzardi.com.br"},
+    {"nome": "AMR Cargas e Encomendas Ltda.", "criterio": "logistica", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "R. do Aço, 378 - Jardim Pérola", "telefone": "(19) 3458-2202", "whatsapp_info": "Sim - Google Maps", "site": "amrcargas.com.br"},
+    {"nome": "AG Logística e Transportes", "criterio": "logistica", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "R. Maria Isabel Sans Dodson, 110", "telefone": "(19) 99866-7873", "whatsapp_info": "Sim - (19) 99866-7873", "site": "agtransporteslog.com.br"},
+    {"nome": "Vetlog Transportadora", "criterio": "logistica", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "Av. Claudionor Furlan, 333 - CINTEC", "telefone": "(19) 99425-0065", "whatsapp_info": "Sim - (19) 99425-0065", "site": "Google Maps"},
+    {"nome": "D. Aquino Transportadora", "criterio": "logistica", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "R. Alfeu Schmidt, 260 - Planalto do Sol II", "telefone": "(19) 2216-9919", "whatsapp_info": "Sim - (19) 98221-6111", "whatsapp_alt": "(19) 98221-6111", "site": "daquinotransportes.com.br"},
+    {"nome": "JadLog Americana (TWA Logística)", "criterio": "logistica", "cidade": "Americana", "uf": "SP", "endereco": "Av. de Cillo, 4021 - Jardim São José", "telefone": "(19) 3012-2404", "whatsapp_info": "Sim - Google Maps", "site": "twalogistica.com.br"},
+    {"nome": "MFT Express Transportes", "criterio": "logistica", "cidade": "Americana", "uf": "SP", "endereco": "Av. São Jerônimo, 2449 - Morada do Sol", "telefone": "(19) 3604-4446", "whatsapp_info": "Sim - Google Maps", "site": "mftexpress.com.br"},
+    {"nome": "SSALOG Transporte e Logística", "criterio": "logistica", "cidade": "Americana", "uf": "SP", "endereco": "R. Pres. Vargas, 925 - Vila Pavan", "telefone": "(19) 98191-5596", "whatsapp_info": "Sim - (19) 98191-5596", "site": "ssalogistica.com.br"},
+    {"nome": "Novorumo Transportes Ltda.", "criterio": "logistica", "cidade": "Limeira", "uf": "SP", "endereco": "Via Anhanguera, Km 141 - Bairro dos Pires", "telefone": "(19) 3513-9100", "whatsapp_info": "Sim - Google Maps", "site": "novorumotrans.com"},
+    {"nome": "Covre Transportes e Logística", "criterio": "logistica", "cidade": "Limeira", "uf": "SP", "endereco": "Via Anhanguera, Km 147,5 - Jd. Nova Limeira", "telefone": "(19) 3404-4688", "whatsapp_info": "Sim - Google Maps", "site": "covre.com.br"},
+    {"nome": "JadLog Limeira (RMC Logística)", "criterio": "logistica", "cidade": "Limeira", "uf": "SP", "endereco": "R. José Malaman, 77 - Granja Machado", "telefone": "(19) 98320-0692", "whatsapp_info": "Sim - (19) 98320-0692", "site": "jadlogrmc.com.br"},
+    {"nome": "Transportadora Spego", "criterio": "logistica", "cidade": "Rio Claro", "uf": "SP", "endereco": "R. 4 Ji, 166 - Jardim Inocoop", "telefone": "(19) 99927-3877", "whatsapp_info": "Sim - (19) 99927-3877", "site": "Google Maps"},
+    {"nome": "Centro Logístico de Rio Claro", "criterio": "logistica", "cidade": "Rio Claro", "uf": "SP", "endereco": "Av. Cabo Basilio Zechim Jr, 344", "telefone": "(19) 3523-8003", "whatsapp_info": "Não informado", "site": "centrologisticorioclaro.com.br"},
+    {"nome": "Capivari Soluções Logísticas", "criterio": "logistica", "cidade": "Capivari", "uf": "SP", "endereco": "Eixo SP-075 / Capivari - SP", "telefone": "(19) 3765-8700", "whatsapp_info": "Sim - Google Maps", "site": "capivari.log.br"},
+    {"nome": "Transportadora Equipartis Express", "criterio": "logistica", "cidade": "Capivari", "uf": "SP", "endereco": "R. Alcides Pires de Campos, 334", "telefone": "(19) 3492-1000", "whatsapp_info": "Não (Messenger / Tel)", "site": "equipartis.com.br"},
+
+    # 3. Segurança Privada, Vigilância e Prevenção de Perdas (14)
+    {"nome": "Gear Segurança", "criterio": "seguranca_privada", "cidade": "Piracicaba / Limeira", "uf": "SP", "endereco": "Atendimento Regional - Piracicaba", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "gearseguranca.com"},
+    {"nome": "Grupo Miner Segurança", "criterio": "seguranca_privada", "cidade": "Piracicaba / Limeira", "uf": "SP", "endereco": "Atendimento Regional - Piracicaba", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "grupominer.com.br"},
+    {"nome": "Versátil Serviços e Terceirização", "criterio": "seguranca_privada", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. São João, 804 - Cidade Alta", "telefone": "(19) 2533-1323", "whatsapp_info": "Sim - Google Maps", "site": "versatilpiracicaba.com.br"},
+    {"nome": "BM Segurança Patrimonial", "criterio": "seguranca_privada", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba e Região - SP", "telefone": "(14) 99840-3186", "whatsapp_info": "Sim - (14) 99840-3186", "site": "gamma.site"},
+    {"nome": "Meip Monitoramento Ltda.", "criterio": "seguranca_privada", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Dr. Paulo de Morais, 555 - Sl 12", "telefone": "(19) 99931-8847", "whatsapp_info": "Sim - (19) 99931-8847", "site": "meip.com.br"},
+    {"nome": "Lucci Alarmes", "criterio": "seguranca_privada", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Dona Eugênia, 373 - Centro", "telefone": "(19) 3428-1213", "whatsapp_info": "Sim - Google Maps", "site": "luccialarmes.com.br"},
+    {"nome": "PiraSeg Tecnologia e Segurança", "criterio": "seguranca_privada", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "piraseg.com"},
+    {"nome": "Spartaco Terceirizações Ltda.", "criterio": "seguranca_privada", "cidade": "Piracicaba", "uf": "SP", "endereco": "Piracicaba - SP", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "spartaco.com.br"},
+    {"nome": "Proteja Segurança", "criterio": "seguranca_privada", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "R. Graça Martins, 138 - Centro", "telefone": "(19) 3455-0707", "whatsapp_info": "Sim - Botão no site", "site": "protejaseg.com.br"},
+    {"nome": "SOS Segurança Inteligente", "criterio": "seguranca_privada", "cidade": "Americana", "uf": "SP", "endereco": "R. Dom Pedro II, 878 - Vila Galo", "telefone": "(19) 3471-4516", "whatsapp_info": "Sim - Google Maps", "site": "sosseguranca.com.br"},
+    {"nome": "PS Proteção - Proteção e Segurança", "criterio": "seguranca_privada", "cidade": "Americana / SBO", "uf": "SP", "endereco": "R. São Gabriel, 1623 - Vila Belvedere", "telefone": "(19) 3478-7799", "whatsapp_info": "Sim - Google Maps", "site": "psprotecao.com.br"},
+    {"nome": "Segserve Segurança Privada", "criterio": "seguranca_privada", "cidade": "Limeira", "uf": "SP", "endereco": "R. Benedicto de Paula, 293 - Jd. Lago Azul", "telefone": "(19) 99637-7143", "whatsapp_info": "Sim - (19) 99637-7143", "site": "segserveseguranca.com.br"},
+    {"nome": "Grupo Semprel - Segurança e Facilities", "criterio": "seguranca_privada", "cidade": "Rio Claro", "uf": "SP", "endereco": "Av. M 27, 32 - Jardim Floridiana", "telefone": "(19) 3535-4711", "whatsapp_info": "Sim - Google Maps", "site": "gruposemprel.com.br"},
+    {"nome": "Persegue Segurança", "criterio": "seguranca_privada", "cidade": "Capivari", "uf": "SP", "endereco": "Base Operacional Capivari - SP", "telefone": "", "whatsapp_info": "Sim - Botão no site", "site": "persegueseguranca.com.br"},
+
+    # 4. Indústrias (12)
+    {"nome": "Caterpillar Brasil Ltda.", "criterio": "industrias", "cidade": "Piracicaba", "uf": "SP", "endereco": "Rod. SP-304, Km 157 - Dist. Ind. Unileste", "telefone": "(19) 2106-2106", "whatsapp_info": "Não (Corporativo)", "site": "caterpillar.com"},
+    {"nome": "Hyundai Motor Brasil (HMB)", "criterio": "industrias", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Hyundai, 777 - Água Santa", "telefone": "(11) 99794-3355", "whatsapp_info": "Sim - (11) 99794-3355 (SAC: 0800 770 3355)", "site": "hyundai.com.br"},
+    {"nome": "ArcelorMittal Brasil", "criterio": "industrias", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Mal. Castelo Branco, 101 - Jd. Primavera", "telefone": "(19) 3403-6500", "whatsapp_info": "Não (Corporativo)", "site": "brasil.arcelormittal.com"},
+    {"nome": "Dedini S/A Indústrias de Base", "criterio": "industrias", "cidade": "Piracicaba", "uf": "SP", "endereco": "Rod. SP-127, Km 26,3 - Vila Rezende", "telefone": "(19) 3403-3000", "whatsapp_info": "Não informado", "site": "dedini.com.br"},
+    {"nome": "Oji Papéis Especiais Ltda.", "criterio": "industrias", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Dr. João Teodoro, 1900 - Vila Rezende", "telefone": "(19) 3403-7000", "whatsapp_info": "Não informado", "site": "ojipapeis.com.br"},
+    {"nome": "NG Metalúrgica S.A.", "criterio": "industrias", "cidade": "Piracicaba", "uf": "SP", "endereco": "Est. Lázaro Pedro de Oliveira, 300 - Capim Fino", "telefone": "(19) 3429-7272", "whatsapp_info": "Sim - Botão no site", "site": "ngmetalurgica.com"},
+    {"nome": "Metalpira Metalúrgica", "criterio": "industrias", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. São Paulo, 2166 - Pauliceia", "telefone": "(19) 2534-0021", "whatsapp_info": "Não informado", "site": "metalpira.com.br"},
+    {"nome": "Usilev Indústria e Usinagem", "criterio": "industrias", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Fausto Lex, 191 - Jardim Pacaembu", "telefone": "(19) 3433-9719", "whatsapp_info": "Sim - Google Maps", "site": "usilev.com.br"},
+    {"nome": "Indústrias Romi S.A.", "criterio": "industrias", "cidade": "Santa Bárbara d'Oeste", "uf": "SP", "endereco": "Av. Pérola Byington, 56 - Centro", "telefone": "(19) 3455-9000", "whatsapp_info": "Não (Corporativo)", "site": "romi.com"},
+    {"nome": "Goodyear do Brasil", "criterio": "industrias", "cidade": "Americana", "uf": "SP", "endereco": "Av. dos Pinheiros, s/n - Pq. Novo Mundo", "telefone": "(19) 3471-8000", "whatsapp_info": "Não (Corporativo)", "site": "goodyear.com.br"},
+    {"nome": "Ajinomoto do Brasil", "criterio": "industrias", "cidade": "Limeira", "uf": "SP", "endereco": "Via Anhanguera, Km 131 - Jaguari", "telefone": "(19) 3404-9000", "whatsapp_info": "Não (Corporativo)", "site": "ajinomoto.com.br"},
+    {"nome": "Whirlpool S.A.", "criterio": "industrias", "cidade": "Rio Claro", "uf": "SP", "endereco": "Av. Brasil, 4000 - Distrito Industrial", "telefone": "(19) 3522-5000", "whatsapp_info": "Não (Corporativo)", "site": "whirlpool.com.br"},
+
+    # 5. Agronegócio, Usinas Sucroenergéticas e Cooperativas (6)
+    {"nome": "Raízen - Bioparque Costa Pinto", "criterio": "agronegocio", "cidade": "Piracicaba", "uf": "SP", "endereco": "Rod. SP-308, Km 175 - Santa Teresinha", "telefone": "(19) 3403-2000", "whatsapp_info": "Não (Corporativo)", "site": "raizen.com.br"},
+    {"nome": "CTC - Centro de Tecnologia Canavieira", "criterio": "agronegocio", "cidade": "Piracicaba", "uf": "SP", "endereco": "Fazenda Santo Antônio, s/n", "telefone": "(19) 3429-8199", "whatsapp_info": "Não informado", "site": "ctc.com.br"},
+    {"nome": "Usina Alto Alegre S/A", "criterio": "agronegocio", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Treze de Maio, 797 - Centro", "telefone": "(19) 3434-3968", "whatsapp_info": "Não informado", "site": "usinaaltoalegre.com"},
+    {"nome": "Coplacana (Cooperativa)", "criterio": "agronegocio", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Com. Luciano Guidotti, 1937", "telefone": "(19) 3401-2200", "whatsapp_info": "Sim - Canal Cooperado", "site": "coplacana.com.br"},
+    {"nome": "Usina São Martinho (Unidade Iracema)", "criterio": "agronegocio", "cidade": "Iracemápolis", "uf": "SP", "endereco": "Fazenda Iracema, s/n - Zona Rural", "telefone": "(19) 3456-9000", "whatsapp_info": "Não (Corporativo)", "site": "saomartinho.com.br"},
+    {"nome": "Usina São José (Zilor)", "criterio": "agronegocio", "cidade": "Rio das Pedras", "uf": "SP", "endereco": "Fazenda São José, s/n - Zona Rural", "telefone": "(19) 3493-9000", "whatsapp_info": "Não informado", "site": "zilor.com.br"},
+
+    # 6. Varejo, Supermercados e Redes Atacadistas (8)
+    {"nome": "Supermercados Pague Menos", "criterio": "varejo_atacado", "cidade": "SBO / Piracicaba", "uf": "SP", "endereco": "Av. Santa Bárbara, 777 - Vila Mollon", "telefone": "(19) 3499-1000", "whatsapp_info": "Sim - Canal Oficial", "site": "superpaguemenos.com.br"},
+    {"nome": "Atacadão - Piracicaba Piracicamirim", "criterio": "varejo_atacado", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Dr. Cássio Pascoal Padovani, 150", "telefone": "(19) 3372-6169", "whatsapp_info": "Sim - Google Maps", "site": "atacadao.com.br"},
+    {"nome": "Arena Atacado - Vila Industrial", "criterio": "varejo_atacado", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Brasília, 571 - Vila Industrial", "telefone": "(19) 99712-2152", "whatsapp_info": "Sim - (19) 99712-2152", "site": "arenaatacado.com.br"},
+    {"nome": "Max Atacadista (Grupo Muffato)", "criterio": "varejo_atacado", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Dois Córregos, 3005", "telefone": "(19) 3052-7846", "whatsapp_info": "Não (Messenger / SAC)", "site": "maxatacadista.com"},
+    {"nome": "Atacadinho Piracicaba", "criterio": "varejo_atacado", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Me. Maria Teodora, 83 - Jaraguá", "telefone": "(19) 99807-7335", "whatsapp_info": "Sim - (19) 99807-7335", "site": "Google Maps"},
+    {"nome": "Covabra Supermercados", "criterio": "varejo_atacado", "cidade": "Piracicaba / Limeira", "uf": "SP", "endereco": "Av. Independência, 2757 - Alemães", "telefone": "(19) 3403-4800", "whatsapp_info": "Sim - Canal Oficial", "site": "covabra.com.br"},
+    {"nome": "Delta Supermercados", "criterio": "varejo_atacado", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Dr. Paulo de Moraes, 1001 - Paulista", "telefone": "(19) 3437-7700", "whatsapp_info": "Sim - Canal Oficial", "site": "deltasuper.com.br"},
+    {"nome": "Enxuto Supermercados", "criterio": "varejo_atacado", "cidade": "Piracicaba / Rio Claro", "uf": "SP", "endereco": "Av. Armando de Salles Oliveira, 1600", "telefone": "(19) 3417-8900", "whatsapp_info": "Sim - Canal Oficial", "site": "enxuto.com.br"},
+
+    # 7. Construtoras, Incorporadoras e Engenharia (6)
+    {"nome": "Stilus Construtora e Incorporadora", "criterio": "construtoras", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Estados Unidos, 960 - Cidade Jardim", "telefone": "(19) 2534-8888", "whatsapp_info": "Sim - Google Maps", "site": "construtorastilus.com"},
+    {"nome": "SCA Construtora", "criterio": "construtoras", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Voluntários de Piracicaba, 367 - Sl 3", "telefone": "(19) 99747-6891", "whatsapp_info": "Sim - (19) 99747-6891", "site": "scaconstrutora.com"},
+    {"nome": "Le Mans Construtora", "criterio": "construtoras", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Manoel Ferraz de Arruda Campos, 463", "telefone": "(19) 2533-0370", "whatsapp_info": "Sim - Google Maps", "site": "lemansconstrutora.com.br"},
+    {"nome": "Construtora Gomes", "criterio": "construtoras", "cidade": "Piracicaba", "uf": "SP", "endereco": "Centro, Piracicaba - SP", "telefone": "(19) 98156-6205", "whatsapp_info": "Sim - (19) 98156-6205", "site": "construtoragomes.site"},
+    {"nome": "Embraplan Engenharia e Construções", "criterio": "construtoras", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Carlos Botelho, 600 - São Dimas", "telefone": "(19) 3437-5000", "whatsapp_info": "Sim - Canal Comercial", "site": "embraplan.com.br"},
+    {"nome": "Frias Neto Consultoria / Incorporações", "criterio": "construtoras", "cidade": "Piracicaba", "uf": "SP", "endereco": "R. Boa Morte, 1600 - Centro", "telefone": "(19) 3372-5000", "whatsapp_info": "Sim - Canal Oficial", "site": "friasneto.com.br"},
+
+    # 8. Seguradoras, Saúde (Hospitais/Planos) e Instituições Financeiras (6)
+    {"nome": "Unimed Piracicaba (Hospital e Operadora)", "criterio": "seguradoras_saude_financas", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Antônio Correa Barbosa, 1680", "telefone": "(19) 3436-8000", "whatsapp_info": "Sim - Canal Oficial", "site": "unimedpiracicaba.com.br"},
+    {"nome": "Hospital dos Fornecedores de Cana (HFC)", "criterio": "seguradoras_saude_financas", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Barão de Valença, 716 - Vila Rezende", "telefone": "(19) 3403-2800", "whatsapp_info": "Sim - Canal Oficial", "site": "hfcsaude.com.br"},
+    {"nome": "Santa Casa de Misericórdia de Piracicaba", "criterio": "seguradoras_saude_financas", "cidade": "Piracicaba", "uf": "SP", "endereco": "Av. Independência, 953 - Alto", "telefone": "(19) 3417-5000", "whatsapp_info": "Não (Central Telefônica)", "site": "santacasapiracicaba.com.br"},
+    {"nome": "Sicoob Cooplivre (Cooperativa Financeira)", "criterio": "seguradoras_saude_financas", "cidade": "Piracicaba / Capivari", "uf": "SP", "endereco": "Av. Independência, 2323 - Alemães", "telefone": "(19) 3401-2300", "whatsapp_info": "Sim - Canal Cooperado", "site": "sicoob.com.br"},
+    {"nome": "Sicredi União PR/SP (Regional)", "criterio": "seguradoras_saude_financas", "cidade": "Piracicaba / Limeira / RC", "uf": "SP", "endereco": "Av. Independência, 1250 - Alto", "telefone": "(19) 3437-9500", "whatsapp_info": "Sim - Canal Cooperado", "site": "sicredi.com.br"},
+    {"nome": "Porto Seguro / Azul Seguros (Sucursal)", "criterio": "seguradoras_saude_financas", "cidade": "Piracicaba / Americana", "uf": "SP", "endereco": "Av. Independência, 1850 - Higienópolis", "telefone": "(19) 3417-3000", "whatsapp_info": "Sim - Canal Porto", "site": "portoseguro.com.br"},
+]
 
 MODULOS_SEM_CAMPO = {
     "Levantamento de Dados",
@@ -1334,32 +1501,102 @@ def _eh_contato_sp_valido(cidade: str, uf: str, telefone_raw: str) -> bool:
     if uf_limpa != "SP":
         return False
     norm = _normalizar_whatsapp_br(telefone_raw or "")
-    if not norm or norm[0] in MEUS_NUMEROS_IGNORAR:
-        return False
-    ddd = norm[0][2:4]
-    return ddd in DDDS_SAO_PAULO
+    if norm and norm[0] not in MEUS_NUMEROS_IGNORAR:
+        return norm[0][2:4] in DDDS_SAO_PAULO
+    # Permite registros do diretório B2B de SP mesmo quando o canal é site/canal oficial ou sem telefone direto
+    c_norm = normalizar_texto(cidade or "")
+    return bool(c_norm)
+
+
+def _construir_base_b2b_inicial() -> list[dict]:
+    agora_str = agora_br().strftime("%d/%m/%Y %H:%M")
+    itens: list[dict] = []
+    for raw in DIRETORIO_B2B_INICIAL:
+        nome = (raw.get("nome") or "").strip()
+        if not nome:
+            continue
+        criterio = raw.get("criterio") if raw.get("criterio") in CRITERIOS_SP_INVESTIGACAO else "advocacia"
+        cidade = (raw.get("cidade") or "Piracicaba").strip()
+        uf = normalizar_uf(raw.get("uf") or "SP")
+        tel_raw = (raw.get("telefone") or "").strip()
+        wpp_alt = (raw.get("whatsapp_alt") or "").strip()
+        wpp_info = (raw.get("whatsapp_info") or "").strip()
+        endereco = (raw.get("endereco") or "").strip()
+        site = (raw.get("site") or "").strip()
+
+        norm_wpp = _normalizar_whatsapp_br(wpp_alt or wpp_info or tel_raw)
+        norm_tel = _normalizar_whatsapp_br(tel_raw)
+        escolhido = norm_wpp or norm_tel
+
+        full_55 = escolhido[0] if escolhido and escolhido[0] not in MEUS_NUMEROS_IGNORAR else ""
+        tel_fmt = escolhido[1] if escolhido and escolhido[0] not in MEUS_NUMEROS_IGNORAR else (tel_raw or wpp_info or "Sem telefone direto")
+
+        partes_obs = []
+        if endereco:
+            partes_obs.append(endereco)
+        if wpp_info:
+            partes_obs.append(f"WhatsApp: {wpp_info}")
+        if site:
+            partes_obs.append(f"Canal: {site}")
+
+        itens.append({
+            "id": hashlib.md5(f"{criterio}|{nome}|{cidade}|{tel_fmt}".encode("utf-8")).hexdigest()[:10],
+            "nome": nome[:120],
+            "criterio": criterio,
+            "cidade": cidade[:80],
+            "uf": uf,
+            "telefone": tel_fmt[:60],
+            "whatsapp_full": full_55,
+            "email": "",
+            "observacao": " | ".join(partes_obs)[:220],
+            "status": "Novo",
+            "criado_em": agora_str,
+        })
+    return itens
 
 
 def carregar_contatos_sp() -> list[dict]:
     os.makedirs(PASTA_DADOS, exist_ok=True)
-    if not os.path.exists(ARQUIVO_CONTATOS_SP):
-        with ESTADO_LOCK:
-            with open(ARQUIVO_CONTATOS_SP, "w", encoding="utf-8") as f:
-                json.dump([], f, ensure_ascii=False, indent=2)
-        return []
+    base_padrao = _construir_base_b2b_inicial()
 
     with ESTADO_LOCK:
+        if not os.path.exists(ARQUIVO_CONTATOS_SP):
+            with open(ARQUIVO_CONTATOS_SP, "w", encoding="utf-8") as f:
+                json.dump(base_padrao, f, ensure_ascii=False, indent=2)
+            return json.loads(json.dumps(base_padrao))
+
         try:
             with open(ARQUIVO_CONTATOS_SP, "r", encoding="utf-8") as f:
                 dados = json.load(f)
-                if isinstance(dados, list):
-                    return [
-                        item for item in dados
-                        if (item.get("whatsapp_full") or "") not in MEUS_NUMEROS_IGNORAR
-                    ]
         except Exception:
-            pass
-    return []
+            dados = []
+
+        if not isinstance(dados, list) or len(dados) == 0:
+            with open(ARQUIVO_CONTATOS_SP, "w", encoding="utf-8") as f:
+                json.dump(base_padrao, f, ensure_ascii=False, indent=2)
+            return json.loads(json.dumps(base_padrao))
+
+        limpos = [
+            item for item in dados
+            if (item.get("whatsapp_full") or "") not in MEUS_NUMEROS_IGNORAR
+        ]
+        # Garante que os 122 registros do diretório B2B estejam presentes sem duplicar cadastros do usuário
+        chaves_existentes = {
+            f"{(it.get('whatsapp_full') or '')}|{normalizar_texto(it.get('nome') or '')}|{normalizar_texto(it.get('cidade') or '')}"
+            for it in limpos
+        }
+        adicionou_faltantes = False
+        for item_pad in base_padrao:
+            ch_p = f"{item_pad['whatsapp_full']}|{normalizar_texto(item_pad['nome'])}|{normalizar_texto(item_pad['cidade'])}"
+            if ch_p not in chaves_existentes:
+                limpos.append(item_pad)
+                chaves_existentes.add(ch_p)
+                adicionou_faltantes = True
+
+        if adicionou_faltantes or len(limpos) != len(dados):
+            with open(ARQUIVO_CONTATOS_SP, "w", encoding="utf-8") as f:
+                json.dump(limpos, f, ensure_ascii=False, indent=2)
+        return limpos
 
 
 def salvar_contatos_sp(contatos: list[dict]) -> None:
@@ -1384,7 +1621,7 @@ def adicionar_contato_sp(
 ) -> tuple[bool, str]:
     nome_limpo = (nome or "").strip()
     cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
-    criterio_limpo = criterio if criterio in CRITERIOS_SP_INVESTIGACAO else "advocacia_familia"
+    criterio_limpo = criterio if criterio in CRITERIOS_SP_INVESTIGACAO else "advocacia"
     norm = _normalizar_whatsapp_br(telefone or "")
 
     if not nome_limpo:
@@ -1422,7 +1659,7 @@ def adicionar_contato_sp(
 
 def importar_contatos_sp_da_web(cidade: str, criterio: str) -> tuple[int, str]:
     cidade_limpa = (cidade or "Piracicaba").strip() or "Piracicaba"
-    criterio_limpo = criterio if criterio in CRITERIOS_SP_INVESTIGACAO else "advocacia_familia"
+    criterio_limpo = criterio if criterio in CRITERIOS_SP_INVESTIGACAO else "advocacia"
     info_crit = CRITERIOS_SP_INVESTIGACAO[criterio_limpo]
     termos = info_crit.get("termos_busca") or ["escritorio de advocacia"]
 
@@ -3537,7 +3774,6 @@ HTML_ADMIN_BASE = """<!doctype html>
       <a class="nav-btn {{ 'ativo' if aba == 'relatorios' else '' }}" href="/admin/relatorios">RELATÓRIOS PDF</a>
       <a class="nav-btn {{ 'ativo' if aba == 'prospeccao' else '' }}" href="/admin/prospeccao">PROSPECÇÃO</a>
       <a class="nav-btn {{ 'ativo' if aba == 'contatos_sp' else '' }}" href="/admin/contatos-sp">CONTATOS SP (INVESTIGAÇÃO)</a>
-      <a class="nav-btn {{ 'ativo' if aba == 'contatos' else '' }}" href="/admin/contatos">CONTATOS</a>
     </aside>
     <main class="main">
       <div class="topbar">
@@ -3683,9 +3919,11 @@ ADMIN_CONTATOS_SP_BODY = """
           {% if item.observacao %} | <strong>Obs.:</strong> {{ item.observacao }}{% endif %}
         </div>
         <div class="acoes">
-          <a class="btn-wpp-envio" href="{{ item.wpp_url }}" target="_blank" rel="noopener noreferrer">
-            Chamar no WhatsApp
-          </a>
+          {% if item.wpp_url %}
+            <a class="btn-wpp-envio" href="{{ item.wpp_url }}" target="_blank" rel="noopener noreferrer">
+              Chamar no WhatsApp
+            </a>
+          {% endif %}
           <form method="post" action="/admin/contatos-sp" style="display:flex;gap:6px;align-items:center;margin:0;">
             <input type="hidden" name="acao" value="atualizar_status" />
             <input type="hidden" name="contato_id" value="{{ item.id }}" />
@@ -4600,186 +4838,171 @@ CLIENTE_PROPOSTA_BODY = """
     <div class="pilar-item"><strong>Provas organizadas e claras:</strong> registros técnicos e relatório circunstanciado prontos para orientar suas próximas decisões.</div>
 
     <div class="assinatura-box">
-      <strong>Robert Moises Eduardo da Silva</strong><br />
-      A.I.C — Agência de Investigação Charlie &nbsp;|&nbsp; I.M.: 687906<br />
-      E-mail: charlie.investigacaosp@gmail.com &nbsp;|&nbsp; Telefone/WhatsApp: (19) 99025-6320
+      <strong>Robert Moises Eduardo da Silva</strong><br>
+      A.I.C — Agência de Investigação Charlie &nbsp;|&nbsp; I.M.: 687906<br>
+      E-mail: charlie.investigacaosp@gmail.com<br>
+      Telefone/WhatsApp: (19) 99025-6320 &nbsp;|&nbsp; Base: Piracicaba - SP
     </div>
 
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;">
-      <a class="btn-sec" href="/c/{{ token }}/proposta.pdf" target="_blank">Baixar Proposta em PDF</a>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
+      <a class="btn-sec" href="/c/{{ token }}/proposta.pdf">Baixar proposta em PDF</a>
       {% if not cliente.proposta_aceita %}
         <form method="post" action="/c/{{ token }}/aceitar-proposta" style="margin:0;">
-          <button type="submit" class="btn-acao">Aceitar Proposta</button>
+          <button type="submit" class="btn-acao">Aceitar proposta</button>
         </form>
       {% else %}
-        <a class="btn-acao" href="/c/{{ token }}/formulario">Prosseguir para o Formulário do Contrato</a>
+        <a class="btn-acao" href="/c/{{ token }}/dados">Continuar para dados do contrato</a>
       {% endif %}
     </div>
   </div>
 {% endif %}
 """
 
-CLIENTE_FORMULARIO_BODY = """
+CLIENTE_DADOS_BODY = """
 <div class="card">
-  <h2>Formulário para Geração do Contrato</h2>
-  {% if cliente.contrato_gerado and not cliente.formulario_dados %}
-    <div class="alerta-lembrete">
-      Este contrato já foi gerado e os dados digitados no formulário foram removidos por segurança.
-      Se precisar gerar novamente, preencha os campos abaixo.
-    </div>
-  {% endif %}
-  <form method="post" action="/c/{{ token }}/formulario">
+  <h2>Dados para o Contrato</h2>
+  <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
+    {% if sem_campo %}
+      Modalidade <strong>{{ modulo_atual }}</strong> (sem trabalho de campo — entrega em <strong>48 horas</strong>): informe seu nome/razão social, seus dados de contato e o <strong>Nome completo</strong> do investigado (Telefone e CPF do investigado são opcionais).
+    {% else %}
+      Preencha seus dados de qualificação e o <strong>Nome completo</strong> do investigado (Telefone e CPF do investigado são opcionais) para gerar o contrato.
+    {% endif %}
+  </p>
+  <form method="post" action="/c/{{ token }}/dados">
     <div class="grid-2">
-      <div><label>Nome Completo ou Razão Social *</label><input type="text" name="razao_social" value="{{ form.razao_social }}" required /></div>
-      <div><label>CPF ou CNPJ *</label><input type="text" name="cnpj_cpf" value="{{ form.cnpj_cpf }}" required /></div>
-      <div><label>Telefone / WhatsApp *</label><input type="text" name="telefone" value="{{ form.telefone }}" required /></div>
-      <div><label>E-mail *</label><input type="email" name="email" value="{{ form.email }}" required /></div>
-      <div><label>Endereço Completo (Rua, Número) *</label><input type="text" name="logradouro" value="{{ form.logradouro }}" required /></div>
-      <div><label>Bairro *</label><input type="text" name="bairro" value="{{ form.bairro }}" required /></div>
-      <div><label>Cidade / UF *</label><input type="text" name="cidade_uf" value="{{ form.cidade_uf }}" required /></div>
-      <div><label>CEP *</label><input type="text" name="cep" value="{{ form.cep }}" required /></div>
+      <div><label>Nome Completo ou Razão Social *</label><input type="text" name="razao_social" value="{{ cliente.nome_razao }}" required /></div>
+      <div><label>CPF / CNPJ</label><input type="text" name="cnpj_cpf" required /></div>
+      <div><label>Telefone / WhatsApp *</label><input type="text" name="telefone" value="{{ cliente.telefone_cliente }}" required /></div>
+      <div><label>E-mail *</label><input type="email" name="email" required /></div>
+      <div><label>Endereço (Rua, Número)</label><input type="text" name="logradouro" /></div>
+      <div><label>Bairro</label><input type="text" name="bairro" value="{{ proposta.bairro or '' }}" /></div>
+      <div><label>Cidade / UF</label><input type="text" name="cidade_uf" value="{{ proposta.local or 'Piracicaba - SP' }}" /></div>
+      <div><label>CEP</label><input type="text" name="cep" /></div>
     </div>
+
     <div class="grid-3" style="margin-top:12px;">
-      <div><label>Nome Completo do Investigado *</label><input type="text" name="investigado_nome" value="{{ form.investigado_nome }}" required /></div>
-      <div><label>Telefone do Investigado (opcional)</label><input type="text" name="investigado_telefone" value="{{ form.investigado_telefone }}" placeholder="Opcional" /></div>
-      <div><label>CPF do Investigado (opcional)</label><input type="text" name="investigado_cpf" value="{{ form.investigado_cpf }}" placeholder="Opcional" /></div>
+      <div><label>Nome Completo do Investigado *</label><input type="text" name="investigado_nome" required /></div>
+      <div><label>Telefone do Investigado (opcional)</label><input type="text" name="investigado_telefone" placeholder="Opcional" /></div>
+      <div><label>CPF do Investigado (opcional)</label><input type="text" name="investigado_cpf" placeholder="Opcional" /></div>
     </div>
-    <div class="grid-2" style="margin-top:12px;">
-      <div><label>Representante Legal (se empresa)</label><input type="text" name="rep_nome" value="{{ form.rep_nome }}" /></div>
-      <div><label>CPF do Representante Legal (se empresa)</label><input type="text" name="rep_cpf" value="{{ form.rep_cpf }}" /></div>
-    </div>
-    <button type="submit" class="btn-calc">Gerar Contrato em PDF</button>
+
+    <button type="submit" class="btn-calc">Gerar contrato</button>
   </form>
 </div>
 """
 
 CLIENTE_CONTRATO_BODY = """
-<div class="alerta-lembrete">
-  <strong>Atenção:</strong> após baixar o contrato, assine o documento e envie o <strong>contrato assinado</strong> e o <strong>comprovante de pagamento</strong> aqui na área do cliente.
-  Assim que o prazo do caso for concluído, o relatório ficará disponível para download aqui nesta mesma página.
-</div>
 <div class="card">
   <h2>Contrato de Prestação de Serviços</h2>
-  <p style="font-size:14px;color:#cbd5e1;">
-    Cliente: <strong>{{ cliente.nome_razao }}</strong><br />
-    Modalidade: <strong>{{ proposta.modulo }}</strong><br />
-    Prazo do caso: <strong>{{ proposta.prazo_dias }}</strong><br />
-    Valor total: <strong>{{ proposta.investimento }}</strong>
-  </p>
-  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
-    <a class="btn-acao" href="/c/{{ token }}/contrato.pdf" target="_blank">Baixar Contrato em PDF</a>
-    <a class="btn-sec" href="/c/{{ token }}/documentos">Enviar Contrato Assinado e Comprovante</a>
-  </div>
-</div>
-"""
-
-CLIENTE_DOCUMENTOS_BODY = """
-{% if aviso %}
-  <div class="alerta-lembrete">{{ aviso }}</div>
-{% endif %}
-<div class="card">
-  <h2>Enviar Contrato Assinado e Comprovante de Pagamento</h2>
   <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
-    Envie o <strong>contrato assinado</strong> e o <strong>comprovante de pagamento</strong> (50% de sinal via Pix).
-    Após o envio, o caso segue em andamento e o relatório será liberado assim que o prazo for concluído e postado pela agência.
+    Baixe o contrato em PDF, assine e envie o arquivo assinado abaixo.
   </p>
-
-  <div class="info-box" style="margin-bottom:16px;">
-    <div class="lbl">Dados para Pagamento via PIX (Sinal de 50%)</div>
-    <div class="val" style="margin-bottom:4px;">
-      Chave PIX (Telefone): <strong>{{ chave_pix }}</strong> &nbsp;|&nbsp; Valor do Sinal (50%): <strong>{{ valor_sinal_fmt }}</strong>
-    </div>
-    <div class="val" style="font-size:12px;color:#cbd5e1;margin-bottom:8px;">
-      Recebedor: {{ recebedor_pix }} — {{ cidade_pix }}
-    </div>
-    <label for="pix_copia_cola_input" style="margin-bottom:4px;">PIX Copia e Cola (referente ao sinal de 50%)</label>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <input id="pix_copia_cola_input" type="text" value="{{ pix_copia_cola }}" readonly style="flex:1;min-width:220px;font-size:12px;" />
-      <button type="button" class="btn-sec" style="padding:9px 14px;font-size:13px;" onclick="copiarPixCopiaCola()">Copiar PIX</button>
-    </div>
+  <div style="margin-bottom:16px;">
+    <a class="btn-acao" href="/c/{{ token }}/contrato.pdf">Baixar contrato em PDF</a>
   </div>
 
-  <form method="post" action="/c/{{ token }}/documentos" enctype="multipart/form-data">
-    <div class="grid-2">
-      <div>
-        <label for="contrato_assinado">Contrato Assinado (PDF ou imagem)</label>
-        <input id="contrato_assinado" type="file" name="contrato_assinado" accept="application/pdf,image/*" />
-        {% if cliente.contrato_assinado_arquivo %}
-          <div style="font-size:12px;color:#38bdf8;margin-top:6px;">Enviado: {{ cliente.contrato_assinado_arquivo }} ({{ cliente.contrato_assinado_em }})</div>
-        {% endif %}
-      </div>
-      <div>
-        <label for="comprovante_pagamento">Comprovante de Pagamento (PDF ou imagem)</label>
-        <input id="comprovante_pagamento" type="file" name="comprovante_pagamento" accept="application/pdf,image/*" />
-        {% if cliente.comprovante_arquivo %}
-          <div style="font-size:12px;color:#38bdf8;margin-top:6px;">Enviado: {{ cliente.comprovante_arquivo }} ({{ cliente.comprovante_em }})</div>
-        {% endif %}
-      </div>
-    </div>
-    <button type="submit" class="btn-calc">Enviar Documentos</button>
+  <form method="post" action="/c/{{ token }}/enviar-contrato-assinado" enctype="multipart/form-data">
+    <label for="contrato_assinado">Enviar contrato assinado (PDF ou imagem)</label>
+    <input id="contrato_assinado" type="file" name="contrato_assinado" accept="application/pdf,image/*" required />
+    <button type="submit" class="btn-calc">Enviar contrato assinado e ir para pagamento</button>
   </form>
-  <div style="margin-top:16px;">
-    <a class="btn-sec" href="/c/{{ token }}/relatorio">Ir para Status e Download do Relatório</a>
-  </div>
 </div>
-<script>
-  function copiarPixCopiaCola() {
-    const el = document.getElementById("pix_copia_cola_input");
-    if (!el) return;
-    navigator.clipboard.writeText(el.value).catch(() => { el.select(); document.execCommand("copy"); });
-  }
-</script>
 """
 
-CLIENTE_RELATORIO_BODY = """
+CLIENTE_PAGAMENTO_BODY = """
 <div class="card">
-  <h2>Relatório da Investigação</h2>
-  <div class="info-box"><div class="lbl">Prazo do Caso</div><div class="val">{{ rel.prazo_label }}</div></div>
-  <div class="info-box"><div class="lbl">Previsão de Liberação</div><div class="val">{{ rel.data_liberacao_prevista }}</div></div>
-  {% if rel.relatorio_disponivel %}
-    <div class="alerta-lembrete">
-      Seu relatório está disponível para download.
-      {% if rel.expira_em %}
-        Atenção: todos os dados e arquivos desta área serão excluídos automaticamente em <strong>{{ rel.expira_em }}</strong> (prazo de 7 dias).
-      {% endif %}
+  <h2>Pagamento via Pix</h2>
+  <p style="font-size:13px;color:#bae6fd;margin:0 0 14px;">
+    Utilize os dados abaixo para realizar o pagamento via Pix e anexe o comprovante.
+  </p>
+  <div class="info-box"><div class="lbl">Chave Pix</div><div class="val">{{ chave_pix }}</div></div>
+  <div class="info-box"><div class="lbl">Recebedor</div><div class="val">{{ recebedor_pix }}</div></div>
+  <div class="info-box"><div class="lbl">Valor Total da Proposta</div><div class="val">{{ proposta.investimento }}</div></div>
+  <div class="info-box"><div class="lbl">Condição (50% / 50%)</div><div class="val">{{ proposta.pagamento }}</div></div>
+  <div class="info-box">
+    <div class="lbl">Pix Copia e Cola (Valor Total: {{ proposta.investimento }})</div>
+    <div class="val" style="word-break:break-all;font-family:monospace;font-size:12.5px;">{{ pix_copia_cola }}</div>
+  </div>
+  <div class="info-box">
+    <div class="lbl">Pix Copia e Cola (50% Entrada: {{ sinal_50_fmt }})</div>
+    <div class="val" style="word-break:break-all;font-family:monospace;font-size:12.5px;">{{ pix_sinal_copia_cola }}</div>
+  </div>
+
+  <form method="post" action="/c/{{ token }}/enviar-comprovante" enctype="multipart/form-data" style="margin-top:14px;">
+    <label for="comprovante">Anexar comprovante de pagamento (PDF ou imagem)</label>
+    <input id="comprovante" type="file" name="comprovante" accept="application/pdf,image/*" required />
+    <button type="submit" class="btn-calc">Enviar comprovante</button>
+  </form>
+</div>
+"""
+
+CLIENTE_AGUARDANDO_BODY = """
+<div class="alerta-lembrete">
+  <strong>Lembrete importante:</strong> Assim que o relatório for disponibilizado, ele ficará disponível para download por <strong>7 dias</strong>. Após esse período, <strong>todos os seus dados e arquivos serão excluídos automaticamente</strong> do sistema.
+</div>
+
+<div class="card">
+  <h2>Acompanhamento do Relatório</h2>
+  <div class="info-box">
+    <div class="lbl">Prazo do Caso</div>
+    <div class="val">{{ status.prazo_label }} (Previsão de liberação: {{ status.data_liberacao_prevista }})</div>
+  </div>
+  {% if not status.prazo_cumprido %}
+    <div class="info-box">
+      <div class="lbl">Status do Relatório</div>
+      <div class="val">
+        O relatório só é liberado após o cumprimento do prazo de <strong>{{ status.prazo_label }}</strong>.
+        Restam aproximadamente <strong>{{ status.horas_restantes }} hora(s)</strong> ({{ status.dias_restantes_prazo }} dia(s)).
+      </div>
     </div>
-    <a class="btn-acao" href="/c/{{ token }}/relatorio.pdf">Baixar Relatório em PDF</a>
-  {% elif rel.tem_arquivo_relatorio and not rel.prazo_cumprido %}
-    <div class="alerta-lembrete">
-      O relatório já foi inserido pela agência, mas será liberado para download após o prazo de <strong>{{ rel.prazo_label }}</strong>
-      (previsão: <strong>{{ rel.data_liberacao_prevista }}</strong> — restam cerca de <strong>{{ rel.horas_restantes }}h</strong>).
+  {% elif not status.tem_arquivo_relatorio %}
+    <div class="info-box">
+      <div class="lbl">Status do Relatório</div>
+      <div class="val">Prazo concluído. O relatório está em fase final de inserção pela agência.</div>
     </div>
   {% else %}
-    <div class="alerta-lembrete">
-      Investigação em andamento. O relatório ficará disponível aqui após a conclusão do prazo de <strong>{{ rel.prazo_label }}</strong>
-      (previsão: <strong>{{ rel.data_liberacao_prevista }}</strong>) e postagem pela agência.
+    <div class="info-box">
+      <div class="lbl">Relatório Disponível para Download</div>
+      <div class="val">
+        Postado em: {{ cliente.relatorio_postado_em }}
+        {% if status.dias_restantes_7d is not none %}
+          — Restam <strong>{{ status.dias_restantes_7d }} dia(s)</strong> para download antes da exclusão definitiva ({{ status.expira_em }}).
+        {% endif %}
+      </div>
     </div>
+    <a class="btn-acao" href="/c/{{ token }}/relatorio.pdf">Baixar relatório em PDF</a>
   {% endif %}
 </div>
 """
 
 
-def _render_admin_page(aba: str, conteudo_html: str) -> str:
-    return render_template_string(HTML_ADMIN_BASE, aba=aba, conteudo=conteudo_html)
+def renderizar_admin(aba: str, conteudo_html: str) -> str:
+    return render_template_string(
+        HTML_ADMIN_BASE,
+        aba=aba,
+        conteudo=conteudo_html,
+    )
 
 
-def _render_cliente_page(cliente: dict, miolo_html: str) -> str:
+def renderizar_cliente(cliente: dict, miolo_html: str, status_rel: dict | None = None) -> str:
+    data_atual = agora_br().strftime("%d/%m/%Y")
     token = cliente.get("token", "")
     base_url = request.host_url.rstrip("/")
-    og_page_url = f"{base_url}/c/{token}" if token else f"{base_url}/"
     og_image_url = f"{base_url}/logo-aic.jpg"
+    og_page_url = f"{base_url}/c/{token}" if token else base_url
     return render_template_string(
         CLIENTE_BASE,
-        data_atual=agora_br().strftime("%d/%m/%Y %H:%M"),
+        data_atual=data_atual,
         whatsapp_aic_url=WHATSAPP_AIC_URL,
-        og_page_url=og_page_url,
-        og_image_url=og_image_url,
         miolo=miolo_html,
+        status=status_rel,
+        og_image_url=og_image_url,
+        og_page_url=og_page_url,
     )
 
 
 # ==============================================================================
-# ROTAS PÚBLICAS E ÁREA DO CLIENTE
+# ROTAS DE NAVEGAÇÃO
 # ==============================================================================
 
 
@@ -4787,374 +5010,52 @@ def _render_cliente_page(cliente: dict, miolo_html: str) -> str:
 def logo_aic_imagem():
     if os.path.exists(CAMINHO_LOGO):
         return send_file(CAMINHO_LOGO, mimetype="image/jpeg")
-    return "Logo não encontrado", 404
+    return ("Logo não encontrado", 404)
 
 
 @app.route("/")
-def index_publico():
+def raiz():
     if admin_autenticado():
         return redirect(url_for("admin_clientes"))
     return redirect(url_for("login_admin"))
 
 
-@app.route("/c/universal")
-def portal_cliente_universal():
-    modulo_param = request.args.get("modulo") or "Levantamento de Dados"
-    novo_reg = criar_novo_link_cliente(modulo_inicial=modulo_param, origem_universal=True)
-    return redirect(url_for("portal_cliente", token=novo_reg["token"]))
+@app.route("/c")
+@app.route("/c/")
+def link_universal_cliente():
+    modulo_raw = request.args.get("modulo") or "Levantamento de Dados"
+    modulo_limpo = modulo_raw if modulo_raw in MODULOS else "Levantamento de Dados"
+    novo = criar_novo_link_cliente(modulo_inicial=modulo_limpo, origem_universal=True)
+    return redirect(url_for("portal_cliente", token=novo["token"]))
 
 
-@app.route("/c/<token>")
-def portal_cliente(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-    modulo_pre = cliente.get("modulo_pre_selecionado") or cliente.get("modulo") or "Levantamento de Dados"
-    miolo = render_template_string(
-        CLIENTE_PROPOSTA_BODY,
-        token=token,
-        cliente=cliente,
-        proposta=cliente.get("proposta"),
-        modulos=MODULOS,
-        modulo_inicial=modulo_pre,
-    )
-    return _render_cliente_page(cliente, miolo)
-
-
-@app.route("/c/<token>/calcular", methods=["POST"])
-def cliente_calcular_proposta(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-
-    nome_razao = (request.form.get("nome_razao") or "").strip()
-    modulo = (request.form.get("modulo") or cliente.get("modulo") or "Investigação Social").strip()
-    if modulo not in MODULOS:
-        modulo = "Investigação Social"
-    sem_campo = eh_servico_sem_campo(modulo)
-
-    if sem_campo:
-        cidade = "Atendimento Digital"
-        estado = "SP"
-        bairro = ""
-        prazo_raw = "48 horas"
-    else:
-        cidade = (request.form.get("cidade") or "").strip()
-        estado = normalizar_uf(request.form.get("estado") or "SP")
-        bairro = (request.form.get("bairro") or "").strip()
-        prazo_raw = (request.form.get("prazo") or "").strip() or PRAZO_PADRAO_CASO
-
-    proposta = calcular_orcamento_oculto(
-        nome_razao=nome_razao,
-        cidade=cidade,
-        bairro=bairro,
-        prazo_raw=prazo_raw,
-        modulo=modulo,
-        uf=estado,
-    )
-    agora_str = agora_br().strftime("%d/%m/%Y %H:%M")
-
-    with ESTADO_LOCK:
-        estado_db = _carregar_estado_locked()
-        c_real = estado_db["clientes"].get(cliente["id"])
-        if c_real:
-            c_real["nome_razao"] = nome_razao
-            c_real["modulo"] = modulo
-            c_real["proposta"] = proposta
-            c_real["definido_pelo_admin"] = False
-            c_real["proposta_aceita"] = False
-            c_real["ultima_atualizacao"] = agora_str
-            pasta_antiga = c_real.get("pasta_nome")
-            nova_pasta = slug_pasta_cliente(nome_razao, c_real["id"])
-            if pasta_antiga and pasta_antiga != nova_pasta:
-                dir_antigo = os.path.join(PASTA_CLIENTES, pasta_antiga)
-                dir_novo = os.path.join(PASTA_CLIENTES, nova_pasta)
-                os.makedirs(dir_novo, exist_ok=True)
-                if os.path.isdir(dir_antigo):
-                    for fn in os.listdir(dir_antigo):
-                        src = os.path.join(dir_antigo, fn)
-                        dst = os.path.join(dir_novo, fn)
-                        if os.path.isfile(src) and not os.path.exists(dst):
-                            shutil.move(src, dst)
-                    shutil.rmtree(dir_antigo, ignore_errors=True)
-            c_real["pasta_nome"] = nova_pasta
-            _garantir_pasta_cliente(c_real)
-            _salvar_estado_locked(estado_db)
-
-    return redirect(url_for("portal_cliente", token=token))
-
-
-@app.route("/c/<token>/proposta.pdf")
-def cliente_baixar_proposta_pdf(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente or not cliente.get("proposta"):
-        return "Proposta não encontrada.", 404
-    pdf_bytes = gerar_pdf_proposta_bytes(cliente)
-    nome_arq = limpar_nome_arquivo("Proposta_AIC", cliente.get("nome_razao") or cliente.get("proposta", {}).get("modulo") or "Cliente", "pdf")
-    return send_file(
-        io.BytesIO(pdf_bytes),
-        mimetype="application/pdf",
-        as_attachment=True,
-        download_name=nome_arq,
-    )
-
-
-@app.route("/c/<token>/aceitar-proposta", methods=["POST"])
-def cliente_aceitar_proposta(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente or not cliente.get("proposta"):
-        return redirect(url_for("portal_cliente", token=token))
-
-    agora = agora_br()
-    with ESTADO_LOCK:
-        estado_db = _carregar_estado_locked()
-        c_real = estado_db["clientes"].get(cliente["id"])
-        if c_real:
-            c_real["proposta_aceita"] = True
-            c_real["proposta_aceita_em"] = agora.strftime("%d/%m/%Y %H:%M")
-            c_real["proposta_aceita_em_iso"] = agora.isoformat()
-            c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
-            _salvar_estado_locked(estado_db)
-
-    return redirect(url_for("cliente_formulario", token=token))
-
-
-@app.route("/c/<token>/formulario", methods=["GET", "POST"])
-def cliente_formulario(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-
-    prop = cliente.get("proposta") or {}
-    if request.method == "POST":
-        razao_social = (request.form.get("razao_social") or "").strip()
-        cnpj_cpf = (request.form.get("cnpj_cpf") or "").strip()
-        telefone = (request.form.get("telefone") or "").strip()
-        email = (request.form.get("email") or "").strip()
-        logradouro = (request.form.get("logradouro") or "").strip()
-        bairro = (request.form.get("bairro") or "").strip()
-        cidade_uf = (request.form.get("cidade_uf") or "").strip()
-        cep = (request.form.get("cep") or "").strip()
-        investigado_nome = (request.form.get("investigado_nome") or "").strip()
-        investigado_telefone = (request.form.get("investigado_telefone") or "").strip()
-        investigado_cpf = (request.form.get("investigado_cpf") or "").strip()
-        rep_nome = (request.form.get("rep_nome") or "").strip()
-        rep_cpf = (request.form.get("rep_cpf") or "").strip()
-
-        dados_contrato = {
-            "modulo": prop.get("modulo") or cliente.get("modulo") or "Trabalhista",
-            "razao_social": razao_social,
-            "cnpj_cpf": cnpj_cpf,
-            "telefone": telefone,
-            "email": email,
-            "logradouro": logradouro,
-            "bairro": bairro,
-            "cidade_uf": cidade_uf,
-            "cep": cep,
-            "rep_nome": rep_nome,
-            "rep_cpf": rep_cpf,
-            "investigado_nome": investigado_nome,
-            "investigado_telefone": investigado_telefone,
-            "investigado_cpf": investigado_cpf,
-            "alvo_bem": investigado_nome,
-            "prazo_dias": prop.get("prazo_dias") or PRAZO_PADRAO_CASO,
-            "valor_total": formatar_numero_br(prop.get("valor_numerico") or 0.0),
-            "foro": "Piracicaba/SP",
-        }
-        pdf_bytes = gerar_pdf_contrato_bytes(dados_contrato)
-        agora = agora_br()
-
-        with ESTADO_LOCK:
-            estado_db = _carregar_estado_locked()
-            c_real = estado_db["clientes"].get(cliente["id"])
-            if c_real:
-                pasta_dir = _garantir_pasta_cliente(c_real)
-                nome_contrato_arq = limpar_nome_arquivo("Contrato_AIC", razao_social or c_real["id"], "pdf")
-                caminho_contrato = os.path.join(pasta_dir, nome_contrato_arq)
-                with open(caminho_contrato, "wb") as f:
-                    f.write(pdf_bytes)
-
-                c_real["nome_razao"] = razao_social or c_real.get("nome_razao") or ""
-                c_real["telefone_cliente"] = telefone or c_real.get("telefone_cliente") or ""
-                c_real["contrato_arquivo"] = nome_contrato_arq
-                c_real["contrato_gerado"] = True
-                c_real["contrato_gerado_em"] = agora.strftime("%d/%m/%Y %H:%M")
-                c_real["formulario_dados"] = None
-                c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
-                _salvar_estado_locked(estado_db)
-
-        return redirect(url_for("cliente_contrato", token=token))
-
-    form_inicial = {
-        "razao_social": cliente.get("nome_razao") or prop.get("cliente") or "",
-        "cnpj_cpf": "",
-        "telefone": cliente.get("telefone_cliente") or "",
-        "email": "",
-        "logradouro": "",
-        "bairro": prop.get("bairro") or "",
-        "cidade_uf": f"{prop.get('cidade') or 'Piracicaba'}/{prop.get('uf') or 'SP'}",
-        "cep": "",
-        "investigado_nome": "",
-        "investigado_telefone": "",
-        "investigado_cpf": "",
-        "rep_nome": "",
-        "rep_cpf": "",
-    }
-    miolo = render_template_string(CLIENTE_FORMULARIO_BODY, token=token, cliente=cliente, form=form_inicial)
-    return _render_cliente_page(cliente, miolo)
-
-
-@app.route("/c/<token>/contrato")
-def cliente_contrato(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-    miolo = render_template_string(
-        CLIENTE_CONTRATO_BODY,
-        token=token,
-        cliente=cliente,
-        proposta=cliente.get("proposta") or {},
-    )
-    return _render_cliente_page(cliente, miolo)
-
-
-@app.route("/c/<token>/contrato.pdf")
-def cliente_baixar_contrato_pdf(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Contrato não encontrado.", 404
-    pasta_dir = _garantir_pasta_cliente(cliente)
-    nome_arq = cliente.get("contrato_arquivo")
-    if nome_arq:
-        caminho = os.path.join(pasta_dir, nome_arq)
-        if os.path.isfile(caminho):
-            return send_file(caminho, mimetype="application/pdf", as_attachment=True, download_name=nome_arq)
-
-    prop = cliente.get("proposta") or {}
-    dados_fallback = {
-        "modulo": prop.get("modulo") or cliente.get("modulo") or "Trabalhista",
-        "razao_social": cliente.get("nome_razao") or "CONTRATANTE",
-        "prazo_dias": prop.get("prazo_dias") or PRAZO_PADRAO_CASO,
-        "valor_total": formatar_numero_br(prop.get("valor_numerico") or 0.0),
-        "foro": "Piracicaba/SP",
-    }
-    pdf_bytes = gerar_pdf_contrato_bytes(dados_fallback)
-    nome_dl = limpar_nome_arquivo("Contrato_AIC", cliente.get("nome_razao") or "Cliente", "pdf")
-    return send_file(io.BytesIO(pdf_bytes), mimetype="application/pdf", as_attachment=True, download_name=nome_dl)
-
-
-@app.route("/c/<token>/documentos", methods=["GET", "POST"])
-def cliente_documentos(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-
-    aviso = None
-    if request.method == "POST":
-        agora = agora_br()
-        enviou_algo = False
-        with ESTADO_LOCK:
-            estado_db = _carregar_estado_locked()
-            c_real = estado_db["clientes"].get(cliente["id"])
-            if c_real:
-                pasta_dir = _garantir_pasta_cliente(c_real)
-                arq_ass = request.files.get("contrato_assinado")
-                if arq_ass and arq_ass.filename:
-                    ext_a = os.path.splitext(arq_ass.filename)[1].lower() or ".pdf"
-                    nome_a = limpar_nome_arquivo("Contrato_Assinado", c_real.get("nome_razao") or c_real["id"], ext_a.lstrip("."))
-                    arq_ass.save(os.path.join(pasta_dir, nome_a))
-                    c_real["contrato_assinado_arquivo"] = nome_a
-                    c_real["contrato_assinado_em"] = agora.strftime("%d/%m/%Y %H:%M")
-                    enviou_algo = True
-
-                arq_comp = request.files.get("comprovante_pagamento")
-                if arq_comp and arq_comp.filename:
-                    ext_c = os.path.splitext(arq_comp.filename)[1].lower() or ".pdf"
-                    nome_c = limpar_nome_arquivo("Comprovante_Pagamento", c_real.get("nome_razao") or c_real["id"], ext_c.lstrip("."))
-                    arq_comp.save(os.path.join(pasta_dir, nome_c))
-                    c_real["comprovante_arquivo"] = nome_c
-                    c_real["comprovante_em"] = agora.strftime("%d/%m/%Y %H:%M")
-                    enviou_algo = True
-
-                if enviou_algo:
-                    c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
-                    _salvar_estado_locked(estado_db)
-                    aviso = "Documentos enviados com sucesso."
-                else:
-                    aviso = "Selecione pelo menos um arquivo antes de enviar."
-        cliente = obter_cliente_por_token(token) or cliente
-
-    prop = cliente.get("proposta") or {}
-    valor_total_num = float(prop.get("valor_numerico") or 0.0)
-    valor_sinal_num = float(_arredondar_centavos(_dec(valor_total_num) * Decimal("0.50")))
-    pix_copia_cola = gerar_codigo_pix_copia_cola(valor_sinal_num if valor_sinal_num > 0 else 1.0, txid="AIC50")
-
-    miolo = render_template_string(
-        CLIENTE_DOCUMENTOS_BODY,
-        token=token,
-        cliente=cliente,
-        aviso=aviso,
-        chave_pix=CHAVE_PIX_PAGAMENTO,
-        recebedor_pix=RECEBEDOR_PIX_NOME,
-        cidade_pix=RECEBEDOR_PIX_CIDADE,
-        valor_sinal_fmt=formatar_brl(valor_sinal_num),
-        pix_copia_cola=pix_copia_cola,
-    )
-    return _render_cliente_page(cliente, miolo)
-
-
-@app.route("/c/<token>/relatorio")
-def cliente_relatorio(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Link inválido ou expirado.", 404
-    rel = status_relatorio_cliente(cliente, agora_br())
-    miolo = render_template_string(CLIENTE_RELATORIO_BODY, token=token, cliente=cliente, rel=rel)
-    return _render_cliente_page(cliente, miolo)
-
-
-@app.route("/c/<token>/relatorio.pdf")
-def cliente_baixar_relatorio_pdf(token: str):
-    cliente = obter_cliente_por_token(token)
-    if not cliente:
-        return "Relatório não encontrado.", 404
-    rel = status_relatorio_cliente(cliente, agora_br())
-    if not rel["relatorio_disponivel"]:
-        return "Relatório ainda não liberado para download.", 403
-    pasta_dir = _garantir_pasta_cliente(cliente)
-    nome_arq = cliente.get("relatorio_arquivo") or ""
-    caminho = os.path.join(pasta_dir, nome_arq)
-    if not nome_arq or not os.path.isfile(caminho):
-        return "Arquivo de relatório não encontrado.", 404
-    return send_file(caminho, mimetype="application/pdf", as_attachment=True, download_name=nome_arq)
-
-
-# ==============================================================================
-# ROTAS ADMINISTRATIVAS
-# ==============================================================================
+@app.route("/m/<slug_mod>")
+@app.route("/m/<slug_mod>/")
+def link_universal_por_modulo(slug_mod: str):
+    modulo_resolvido = modulo_por_slug(slug_mod) or "Levantamento de Dados"
+    novo = criar_novo_link_cliente(modulo_inicial=modulo_resolvido, origem_universal=True)
+    return redirect(url_for("portal_cliente", token=novo["token"]))
 
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def login_admin():
-    erro = None
+    erro = ""
     prox = request.args.get("next") or url_for("admin_clientes")
     if request.method == "POST":
-        usuario = (request.form.get("usuario") or "").strip()
-        senha = (request.form.get("senha") or "").strip()
-        prox = request.form.get("next") or prox
-        if usuario == USUARIO_ADMIN and senha == SENHA_ADMIN:
-            destino = prox if prox.startswith("/admin") else url_for("admin_clientes")
-            resp = make_response(redirect(destino))
+        u = (request.form.get("usuario") or "").strip()
+        s = (request.form.get("senha") or "").strip()
+        if u == USUARIO_ADMIN and s == SENHA_ADMIN:
+            resp = make_response(redirect(prox if prox.startswith("/admin") else url_for("admin_clientes")))
             resp.set_cookie(
                 NOME_COOKIE_ADMIN,
-                _gerar_token_admin(usuario),
+                _gerar_token_admin(u),
                 httponly=True,
                 samesite="Lax",
                 path="/",
             )
             return resp
         erro = "Usuário ou senha inválidos."
-    return render_template_string(HTML_LOGIN_ADMIN, erro=erro, next=prox)
+    return render_template_string(HTML_LOGIN_ADMIN, erro=erro)
 
 
 @app.route("/admin/logout")
@@ -5165,8 +5066,9 @@ def logout_admin():
 
 
 @app.route("/admin")
+@app.route("/admin/")
 @exigir_admin
-def admin_raiz():
+def admin_home():
     return redirect(url_for("admin_clientes"))
 
 
@@ -5174,51 +5076,62 @@ def admin_raiz():
 @exigir_admin
 def admin_clientes():
     estado = carregar_e_limpar_estado()
-    clientes_lista = list(estado.get("clientes", {}).values())
-    clientes_lista.sort(key=lambda x: x.get("ultima_atualizacao") or "", reverse=True)
+    clientes = sorted(
+        estado.get("clientes", {}).values(),
+        key=lambda x: x.get("criado_em_iso") or "",
+        reverse=True,
+    )
     link_gerado = request.args.get("link_gerado") or ""
-    aviso = request.args.get("aviso") or ""
-    modulo_sel = request.args.get("modulo_sel") or "Levantamento de Dados"
+    modulo_sel = request.args.get("modulo") or "Levantamento de Dados"
     if modulo_sel not in MODULOS:
         modulo_sel = "Levantamento de Dados"
-    link_universal = f"{request.host_url.rstrip('/')}/c/universal?modulo={urllib.parse.quote(modulo_sel)}"
+    aviso = request.args.get("aviso") or ""
+    base_url = request.host_url.rstrip("/")
+    link_universal = f"{base_url}/m/{slug_modulo(modulo_sel)}"
 
-    corpo = render_template_string(
+    miolo = render_template_string(
         ADMIN_CLIENTES_BODY,
-        clientes=clientes_lista,
+        clientes=clientes,
         link_gerado=link_gerado,
         link_universal=link_universal,
         modulo_selecionado=modulo_sel,
         modulos=MODULOS,
         aviso=aviso,
     )
-    return _render_admin_page("clientes", corpo)
+    return renderizar_admin("clientes", miolo)
 
 
 @app.route("/admin/lista-clientes")
 @exigir_admin
 def admin_lista_clientes():
     estado = carregar_e_limpar_estado()
-    clientes_resumo = []
-    for cid, c in estado.get("clientes", {}).items():
+    clientes_brutos = sorted(
+        estado.get("clientes", {}).values(),
+        key=lambda x: x.get("criado_em_iso") or "",
+        reverse=True,
+    )
+    lista_exibicao = []
+    for c in clientes_brutos:
         prop = c.get("proposta") or {}
-        nome_exib = (c.get("nome_razao") or prop.get("cliente") or "").strip() or f"Cliente {c.get('pasta_nome') or cid[:6]}"
+        nome_exib = (c.get("nome_razao") or prop.get("cliente") or "").strip() or f"Cliente ({c.get('pasta_nome') or c.get('id')})"
+        cidade_exib = (prop.get("local") or prop.get("cidade") or "Não informada").strip()
+        valor_exib = (prop.get("investimento") or "A definir").strip()
         tel_exib = (c.get("telefone_cliente") or "").strip()
-        cidade_exib = (prop.get("cidade") or "").strip() or "Não informada"
-        valor_exib = (prop.get("investimento") or "").strip() or "Não definida"
         modulo_exib = (prop.get("modulo") or c.get("modulo") or c.get("modulo_pre_selecionado") or "Não informado").strip()
-        clientes_resumo.append({
-            "id": cid,
+        lista_exibicao.append({
+            "id": c.get("id"),
             "nome": nome_exib,
             "telefone": tel_exib,
             "cidade": cidade_exib,
             "valor_proposta": valor_exib,
             "modulo": modulo_exib,
-            "ultima_atualizacao": c.get("ultima_atualizacao") or "",
         })
-    clientes_resumo.sort(key=lambda x: x["ultima_atualizacao"], reverse=True)
-    corpo = render_template_string(ADMIN_LISTA_CLIENTES_BODY, clientes=clientes_resumo)
-    return _render_admin_page("lista_clientes", corpo)
+
+    miolo = render_template_string(
+        ADMIN_LISTA_CLIENTES_BODY,
+        clientes=lista_exibicao,
+    )
+    return renderizar_admin("lista_clientes", miolo)
 
 
 @app.route("/admin/lista-clientes/<cliente_id>")
@@ -5228,51 +5141,55 @@ def admin_detalhe_cliente(cliente_id: str):
     c = estado.get("clientes", {}).get(cliente_id)
     if not c:
         return redirect(url_for("admin_lista_clientes"))
+
     prop = c.get("proposta") or {}
-    nome_exib = (c.get("nome_razao") or prop.get("cliente") or "").strip() or f"Cliente {c.get('pasta_nome') or cliente_id[:6]}"
+    nome_exib = (c.get("nome_razao") or prop.get("cliente") or "").strip() or f"Cliente ({c.get('pasta_nome') or c.get('id')})"
     tel_exib = (c.get("telefone_cliente") or "").strip()
-    cidade_exib = (prop.get("cidade") or "").strip() or "Não informada"
-    valor_exib = (prop.get("investimento") or "").strip() or "Não definida"
+    cidade_exib = (prop.get("local") or prop.get("cidade") or "Não informada").strip()
+    valor_exib = (prop.get("investimento") or "A definir").strip()
+    wa_url = _montar_url_wa_me_cliente(tel_exib)
+
     detalhe = {
-        "id": cliente_id,
+        "id": c.get("id"),
         "nome": nome_exib,
         "telefone": tel_exib,
-        "wa_url": _montar_url_wa_me_cliente(tel_exib),
+        "wa_url": wa_url,
         "cidade": cidade_exib,
         "valor_proposta": valor_exib,
     }
-    corpo = render_template_string(ADMIN_DETALHE_CLIENTE_BODY, detalhe=detalhe)
-    return _render_admin_page("lista_clientes", corpo)
+    miolo = render_template_string(
+        ADMIN_DETALHE_CLIENTE_BODY,
+        detalhe=detalhe,
+    )
+    return renderizar_admin("lista_clientes", miolo)
 
 
 @app.route("/admin/gerar-link-cliente", methods=["POST"])
 @exigir_admin
 def admin_gerar_link_cliente():
-    modulo_inicial = (request.form.get("modulo_inicial") or "Levantamento de Dados").strip()
-    if modulo_inicial not in MODULOS:
-        modulo_inicial = "Levantamento de Dados"
+    modulo_raw = request.form.get("modulo_inicial") or "Levantamento de Dados"
+    modulo_limpo = modulo_raw if modulo_raw in MODULOS else "Levantamento de Dados"
     tipo_link = (request.form.get("tipo_link") or "padrao").strip().lower()
     base_url = request.host_url.rstrip("/")
 
     if tipo_link == "universal":
-        link_univ = f"{base_url}/c/universal?modulo={urllib.parse.quote(modulo_inicial)}"
+        link_univ = f"{base_url}/m/{slug_modulo(modulo_limpo)}"
         return redirect(
             url_for(
                 "admin_clientes",
-                link_gerado=link_univ,
-                modulo_sel=modulo_inicial,
-                aviso=f"Link universal pronto para o módulo '{modulo_inicial}'. Qualquer cliente pode usá-lo.",
+                modulo=modulo_limpo,
+                aviso=f"Link universal pronto para o módulo '{modulo_limpo}': {link_univ}",
             )
         )
 
-    novo_reg = criar_novo_link_cliente(modulo_inicial=modulo_inicial, origem_universal=False)
-    link_cli = f"{base_url}/c/{novo_reg['token']}"
+    novo = criar_novo_link_cliente(modulo_inicial=modulo_limpo, origem_universal=False)
+    link = f"{base_url}/c/{novo['token']}"
     return redirect(
         url_for(
             "admin_clientes",
-            link_gerado=link_cli,
-            modulo_sel=modulo_inicial,
-            aviso=f"Link padrão criado para o módulo '{modulo_inicial}' — Pasta: {novo_reg['pasta_nome']}.",
+            link_gerado=link,
+            modulo=modulo_limpo,
+            aviso=f"Link padrão gerado para o módulo '{modulo_limpo}': {link}",
         )
     )
 
@@ -5283,33 +5200,44 @@ def admin_inserir_relatorio(cliente_id: str):
     estado = carregar_e_limpar_estado()
     cliente = estado.get("clientes", {}).get(cliente_id)
     if not cliente:
-        return "Cliente não encontrado.", 404
+        return redirect(url_for("admin_clientes"))
 
-    aviso = None
+    aviso = ""
     if request.method == "POST":
         arq = request.files.get("arquivo_relatorio")
-        if arq and arq.filename:
+        if not arq or not arq.filename:
+            aviso = "Selecione um arquivo PDF de relatório."
+        else:
             agora = agora_br()
-            exp_dt = agora + timedelta(days=7)
+            expiracao = agora + timedelta(days=7)
             with ESTADO_LOCK:
-                estado_db = _carregar_estado_locked()
-                c_real = estado_db["clientes"].get(cliente_id)
+                estado_real = _carregar_estado_locked()
+                c_real = estado_real.get("clientes", {}).get(cliente_id)
                 if c_real:
-                    pasta_dir = _garantir_pasta_cliente(c_real)
-                    nome_rel = limpar_nome_arquivo("Relatorio_AIC", c_real.get("nome_razao") or cliente_id, "pdf")
-                    arq.save(os.path.join(pasta_dir, nome_rel))
-                    c_real["relatorio_arquivo"] = nome_rel
+                    pasta_cli = _garantir_pasta_cliente(c_real)
+                    nome_arq = limpar_nome_arquivo("relatorio", c_real.get("nome_razao") or c_real.get("pasta_nome") or cliente_id, "pdf")
+                    caminho_pdf = os.path.join(pasta_cli, nome_arq)
+                    arq.save(caminho_pdf)
+                    c_real["relatorio_arquivo"] = nome_arq
                     c_real["relatorio_postado_em"] = agora.strftime("%d/%m/%Y %H:%M")
                     c_real["relatorio_postado_iso"] = agora.isoformat()
-                    c_real["expira_em"] = exp_dt.strftime("%d/%m/%Y %H:%M")
-                    c_real["expira_em_iso"] = exp_dt.isoformat()
+                    c_real["expira_em"] = expiracao.strftime("%d/%m/%Y %H:%M")
+                    c_real["expira_em_iso"] = expiracao.isoformat()
                     c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
-                    _salvar_estado_locked(estado_db)
-            return redirect(url_for("admin_clientes", aviso=f"Relatório postado. Tudo será excluído em {exp_dt.strftime('%d/%m/%Y %H:%M')}."))
-        aviso = "Selecione um arquivo PDF de relatório."
+                    _salvar_estado_locked(estado_real)
+                    return redirect(
+                        url_for(
+                            "admin_clientes",
+                            aviso=f"Relatório postado na pasta de {c_real.get('nome_razao') or c_real.get('pasta_nome')}. Exclusão automática em {c_real['expira_em']}.",
+                        )
+                    )
 
-    corpo = render_template_string(ADMIN_INSERIR_RELATORIO_BODY, cliente=cliente, aviso=aviso)
-    return _render_admin_page("clientes", corpo)
+    miolo = render_template_string(
+        ADMIN_INSERIR_RELATORIO_BODY,
+        cliente=cliente,
+        aviso=aviso,
+    )
+    return renderizar_admin("clientes", miolo)
 
 
 @app.route("/admin/cliente/<cliente_id>/contrato-assinado")
@@ -5318,10 +5246,11 @@ def admin_baixar_contrato_assinado(cliente_id: str):
     estado = carregar_e_limpar_estado()
     cliente = estado.get("clientes", {}).get(cliente_id)
     if not cliente or not cliente.get("contrato_assinado_arquivo"):
-        return "Contrato assinado não encontrado.", 404
-    caminho = os.path.join(_garantir_pasta_cliente(cliente), cliente["contrato_assinado_arquivo"])
-    if not os.path.isfile(caminho):
-        return "Arquivo não encontrado no disco.", 404
+        return ("Contrato assinado não encontrado", 404)
+    pasta_cli = _garantir_pasta_cliente(cliente)
+    caminho = os.path.join(pasta_cli, cliente["contrato_assinado_arquivo"])
+    if not os.path.exists(caminho):
+        return ("Arquivo não encontrado no disco", 404)
     return send_file(caminho, as_attachment=True, download_name=cliente["contrato_assinado_arquivo"])
 
 
@@ -5331,10 +5260,11 @@ def admin_baixar_comprovante(cliente_id: str):
     estado = carregar_e_limpar_estado()
     cliente = estado.get("clientes", {}).get(cliente_id)
     if not cliente or not cliente.get("comprovante_arquivo"):
-        return "Comprovante não encontrado.", 404
-    caminho = os.path.join(_garantir_pasta_cliente(cliente), cliente["comprovante_arquivo"])
-    if not os.path.isfile(caminho):
-        return "Arquivo não encontrado no disco.", 404
+        return ("Comprovante não encontrado", 404)
+    pasta_cli = _garantir_pasta_cliente(cliente)
+    caminho = os.path.join(pasta_cli, cliente["comprovante_arquivo"])
+    if not os.path.exists(caminho):
+        return ("Arquivo não encontrado no disco", 404)
     return send_file(caminho, as_attachment=True, download_name=cliente["comprovante_arquivo"])
 
 
@@ -5342,159 +5272,224 @@ def admin_baixar_comprovante(cliente_id: str):
 @exigir_admin
 def admin_excluir_cliente(cliente_id: str):
     with ESTADO_LOCK:
-        estado_db = _carregar_estado_locked()
-        removido = estado_db.get("clientes", {}).pop(cliente_id, None)
-        if removido and removido.get("pasta_nome"):
-            pasta_dir = os.path.join(PASTA_CLIENTES, removido["pasta_nome"])
+        estado = _carregar_estado_locked()
+        c = estado.get("clientes", {}).pop(cliente_id, None)
+        if c and c.get("pasta_nome"):
+            pasta_dir = os.path.join(PASTA_CLIENTES, c["pasta_nome"])
             if os.path.isdir(pasta_dir):
                 shutil.rmtree(pasta_dir, ignore_errors=True)
-        _salvar_estado_locked(estado_db)
-    return redirect(url_for("admin_clientes", aviso="Pasta e registros do cliente excluídos."))
+        _salvar_estado_locked(estado)
+    return redirect(url_for("admin_clientes", aviso="Registro e pasta do cliente excluídos."))
 
 
 @app.route("/admin/calculadora", methods=["GET", "POST"])
 @exigir_admin
 def admin_calculadora():
     estado = carregar_e_limpar_estado()
-    clientes_lista = list(estado.get("clientes", {}).values())
+    clientes_lista = sorted(
+        estado.get("clientes", {}).values(),
+        key=lambda x: x.get("criado_em_iso") or "",
+        reverse=True,
+    )
     cliente_id_sel = (request.values.get("cliente_id") or "").strip()
-    cliente_sel = estado.get("clientes", {}).get(cliente_id_sel) if cliente_id_sel else None
+    aviso = ""
 
-    prop_base = (cliente_sel or {}).get("proposta") or {}
     form_calc = {
-        "modulo": prop_base.get("modulo") or (cliente_sel or {}).get("modulo") or "Investigação Social",
-        "cidade": prop_base.get("cidade") or "Piracicaba",
-        "uf": prop_base.get("uf") or "SP",
-        "bairro": prop_base.get("bairro") or "",
-        "prazo": prop_base.get("prazo_dias") or PRAZO_PADRAO_CASO,
-        "dias_campo": int(prop_base.get("dias_campo") or 7),
+        "modulo": "Investigação Social",
+        "cidade": "Piracicaba",
+        "uf": "SP",
+        "bairro": "",
+        "prazo": "20 dias corridos",
+        "dias_campo": "7",
         "modo_arredondamento": "dezena",
     }
-    aviso = None
+
+    if cliente_id_sel and cliente_id_sel in estado.get("clientes", {}):
+        cli_obj = estado["clientes"][cliente_id_sel]
+        prop_cli = cli_obj.get("proposta") or {}
+        if prop_cli.get("modulo") in MODULOS:
+            form_calc["modulo"] = prop_cli["modulo"]
+        if prop_cli.get("cidade"):
+            form_calc["cidade"] = prop_cli["cidade"]
+        if prop_cli.get("uf"):
+            form_calc["uf"] = prop_cli["uf"]
+        if prop_cli.get("bairro"):
+            form_calc["bairro"] = prop_cli["bairro"]
+        if prop_cli.get("prazo_dias"):
+            form_calc["prazo"] = prop_cli["prazo_dias"]
+        if prop_cli.get("dias_campo"):
+            form_calc["dias_campo"] = str(prop_cli["dias_campo"])
 
     if request.method == "POST":
-        acao = (request.form.get("acao") or "calcular").strip()
         cliente_id_sel = (request.form.get("cliente_id") or "").strip()
-        cliente_sel = estado.get("clientes", {}).get(cliente_id_sel) if cliente_id_sel else None
-        form_calc["modulo"] = (request.form.get("modulo") or "Investigação Social").strip()
-        if form_calc["modulo"] not in MODULOS:
-            form_calc["modulo"] = "Investigação Social"
+        form_calc["modulo"] = request.form.get("modulo") or "Investigação Social"
         form_calc["cidade"] = (request.form.get("cidade") or "Piracicaba").strip()
         form_calc["uf"] = normalizar_uf(request.form.get("uf") or "SP")
         form_calc["bairro"] = (request.form.get("bairro") or "").strip()
-        form_calc["prazo"] = formatar_prazo_dias(request.form.get("prazo") or PRAZO_PADRAO_CASO)
-        try:
-            form_calc["dias_campo"] = max(1, int(request.form.get("dias_campo") or 7))
-        except ValueError:
-            form_calc["dias_campo"] = 7
-        form_calc["modo_arredondamento"] = (request.form.get("modo_arredondamento") or "dezena").strip().lower()
+        form_calc["prazo"] = (request.form.get("prazo") or "20 dias corridos").strip()
+        form_calc["dias_campo"] = (request.form.get("dias_campo") or "7").strip()
+        form_calc["modo_arredondamento"] = (request.form.get("modo_arredondamento") or "dezena").strip()
 
-        if acao == "aplicar_cliente" and cliente_sel:
-            nome_cli = cliente_sel.get("nome_razao") or (cliente_sel.get("proposta") or {}).get("cliente") or "Cliente"
-            nova_prop = calcular_orcamento_oculto(
-                nome_razao=nome_cli,
-                cidade=form_calc["cidade"],
-                bairro=form_calc["bairro"],
-                prazo_raw=form_calc["prazo"],
-                modulo=form_calc["modulo"],
-                uf=form_calc["uf"],
-                dias_campo=form_calc["dias_campo"],
-            )
-            agora_str = agora_br().strftime("%d/%m/%Y %H:%M")
+        det = calcular_detalhado_admin(
+            cidade=form_calc["cidade"],
+            uf=form_calc["uf"],
+            bairro=form_calc["bairro"],
+            prazo_raw=form_calc["prazo"],
+            modulo=form_calc["modulo"],
+            dias_campo=int(form_calc["dias_campo"] or 7),
+            modo_arredondamento=form_calc["modo_arredondamento"],
+        )
+
+        if request.form.get("acao") == "aplicar_cliente" and cliente_id_sel:
             with ESTADO_LOCK:
-                estado_db = _carregar_estado_locked()
-                c_real = estado_db["clientes"].get(cliente_id_sel)
+                estado_real = _carregar_estado_locked()
+                c_real = estado_real.get("clientes", {}).get(cliente_id_sel)
                 if c_real:
-                    c_real["modulo"] = form_calc["modulo"]
-                    c_real["proposta"] = nova_prop
-                    c_real["definido_pelo_admin"] = True
-                    c_real["ultima_atualizacao"] = agora_str
-                    _salvar_estado_locked(estado_db)
-            aviso = f"Proposta atualizada para {nome_cli}: {nova_prop['investimento']} ({nova_prop['prazo_dias']})."
+                    agora = agora_br()
+                    valor_real = _arredondar_centavos(_dec(det["total_comercial"]))
+                    tem_desc = desconto_dezembro_ativo(det["modulo"], agora)
+                    val_desc = _arredondar_centavos(valor_real * Decimal("0.30")) if tem_desc else Decimal("0.00")
+                    val_final = _arredondar_centavos(valor_real - val_desc)
+                    sinal_50 = _arredondar_centavos(val_final * Decimal("0.50"))
+                    restante_50 = _arredondar_centavos(val_final - sinal_50)
 
-    det = calcular_detalhado_admin(
-        cidade=form_calc["cidade"],
-        uf=form_calc["uf"],
-        bairro=form_calc["bairro"],
-        prazo_raw=form_calc["prazo"],
-        modulo=form_calc["modulo"],
-        dias_campo=form_calc["dias_campo"],
-        modo_arredondamento=form_calc["modo_arredondamento"],
-    )
-    corpo = render_template_string(
+                    c_real["modulo"] = det["modulo"]
+                    c_real["definido_pelo_admin"] = True
+                    c_real["proposta"] = {
+                        "cliente": c_real.get("nome_razao") or "",
+                        "modulo": det["modulo"],
+                        "operacao": "Investigação e Monitoramento de Campo" if not det["sem_campo"] else f"{det['modulo']} (Sem trabalho de campo)",
+                        "sem_campo": det["sem_campo"],
+                        "cidade": det["cidade"],
+                        "uf": det["uf"],
+                        "bairro": det["bairro"],
+                        "local": det["local"],
+                        "prazo_dias": det["prazo_dias"],
+                        "dias_prazo": det["dias_prazo"],
+                        "horas_liberacao": det["dias_prazo"] * 24,
+                        "dias_campo": det["dias_campo"],
+                        "distancia_ida_km": float(det["distancia_ida_km"]),
+                        "pedagio_ida_volta": float(det["pedagio_ida_volta"]),
+                        "desconto_aplicado": tem_desc,
+                        "percentual_desconto": 30 if tem_desc else 0,
+                        "valor_real_numerico": float(valor_real),
+                        "valor_real_fmt": formatar_brl(valor_real),
+                        "valor_desconto_numerico": float(val_desc),
+                        "valor_desconto_fmt": formatar_brl(val_desc),
+                        "valor_numerico": float(val_final),
+                        "investimento": formatar_brl(val_final),
+                        "sinal_50": float(sinal_50),
+                        "restante_50": float(restante_50),
+                        "pagamento": f"50% na contratação ({formatar_brl(sinal_50)}) + 50% na entrega do relatório ({formatar_brl(restante_50)})",
+                        "validade": "5 dias corridos",
+                        "incluso": [
+                            "Equipe técnica especializada em campo (campana e monitoramento)",
+                            "Deslocamento operacional completo",
+                            "Recursos de captação de imagem e registros probatórios",
+                            "Relatório técnico circunstanciado ao final da operação",
+                            "Emissão de Nota Fiscal  (se necessário)",
+                        ] if not det["sem_campo"] else [
+                            "Consulta e consolidação em fontes públicas e registros lícitos",
+                            "Sem necessidade de trabalho de campo",
+                            "Entrega do resultado em até 48 horas",
+                        ],
+                        "calculado_em": agora.strftime("%d/%m/%Y %H:%M"),
+                    }
+                    c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+                    _salvar_estado_locked(estado_real)
+                    aviso = f"Cálculo salvo na proposta do cliente ({det['investimento_fmt']})."
+    else:
+        det = calcular_detalhado_admin(
+            cidade=form_calc["cidade"],
+            uf=form_calc["uf"],
+            bairro=form_calc["bairro"],
+            prazo_raw=form_calc["prazo"],
+            modulo=form_calc["modulo"],
+            dias_campo=int(form_calc["dias_campo"] or 7),
+            modo_arredondamento=form_calc["modo_arredondamento"],
+        )
+
+    miolo = render_template_string(
         ADMIN_CALCULADORA_BODY,
-        aviso=aviso,
+        modulos=MODULOS,
         clientes_lista=clientes_lista,
         cliente_id_sel=cliente_id_sel,
-        modulos=MODULOS,
         form_calc=form_calc,
         det=det,
+        aviso=aviso,
         formatar_brl=formatar_brl,
     )
-    return _render_admin_page("calculadora", corpo)
+    return renderizar_admin("calculadora", miolo)
 
 
 @app.route("/admin/prospeccao", methods=["GET", "POST"])
 @exigir_admin
 def admin_prospeccao():
     mensagem_padrao = (
-        "Olá! Tudo bem? Sou da A.I.C - Agência de Investigação Charlie "
-        "(https://wa.me/5519990256320). Apresentamos nossos serviços de investigação "
-        "particular (trabalhista, familiar, empresarial, localização e diligências em campo) "
-        "com sigilo e conformidade legal."
+        "Olá, tudo bem? Sou da A.I.C - Agência de Investigação Charlie (Piracicaba/SP). "
+        "Atuamos com investigação particular, diligências de campo, localização e levantamento "
+        "de informações dentro da lei. Podemos conversar?"
     )
     form_prosp = {
-        "ramo": "",
+        "ramo": "escritório de advocacia",
         "cidade": "Piracicaba",
         "uf": "SP",
         "mensagem": mensagem_padrao,
     }
     resultados: list[dict] = []
-    aviso = None
+    aviso = ""
 
     if request.method == "POST":
-        acao = (request.form.get("acao") or "pesquisar").strip().lower()
-        ramo = (request.form.get("ramo") or "").strip()
-        cidade = (request.form.get("cidade") or "").strip()
-        uf = normalizar_uf(request.form.get("uf") or "SP")
-        mensagem = (request.form.get("mensagem") or mensagem_padrao).strip() or mensagem_padrao
-
-        form_prosp["ramo"] = ramo
-        form_prosp["cidade"] = cidade
-        form_prosp["uf"] = uf
-        form_prosp["mensagem"] = mensagem
+        form_prosp["ramo"] = (request.form.get("ramo") or "").strip()
+        form_prosp["cidade"] = (request.form.get("cidade") or "").strip()
+        form_prosp["uf"] = normalizar_uf(request.form.get("uf") or "SP")
+        form_prosp["mensagem"] = (request.form.get("mensagem") or mensagem_padrao).strip()
+        acao = (request.form.get("acao") or "pesquisar").strip()
 
         if acao == "limpar_resultados":
             resultados = []
-            aviso = "Pesquisa encontrada limpa."
-        elif ramo and cidade:
-            encontrados, fontes, diag = buscar_empresas_whatsapp(ramo, cidade, uf)
-            for item in encontrados:
-                item_copia = dict(item)
-                item_copia["wpp_url"] = _montar_url_whatsapp_saida(item_copia["whatsapp_full"], mensagem)
-                resultados.append(item_copia)
-            if resultados:
-                fontes_str = ", ".join(fontes) if fontes else "fontes integradas"
-                aviso = f"{len(resultados)} contato(s) encontrado(s) em {cidade} - {uf} ({fontes_str})."
-            else:
-                diag_txt = f" ({' | '.join(diag[:3])})" if diag else ""
-                aviso = f"Nenhum contato encontrado para '{ramo}' em {cidade} - {uf}{diag_txt}."
+            aviso = "Pesquisa limpa da tela."
+        elif not form_prosp["ramo"]:
+            aviso = "Informe o que deseja pesquisar (ex.: escritório de advocacia, sorveteria, mecânica)."
+        elif not form_prosp["cidade"]:
+            aviso = "Informe a cidade para realizar a pesquisa."
         else:
-            aviso = "Informe o que deseja pesquisar e a cidade."
+            brutos, fontes, diagnostico = buscar_empresas_whatsapp(
+                form_prosp["ramo"], form_prosp["cidade"], form_prosp["uf"]
+            )
+            for b in brutos:
+                full_55 = b["whatsapp_full"]
+                if full_55 in MEUS_NUMEROS_IGNORAR:
+                    continue
+                resultados.append({
+                    "nome": b["nome"],
+                    "whatsapp_full": full_55,
+                    "whatsapp_fmt": b["whatsapp_fmt"],
+                    "tipo_linha": b.get("tipo_linha") or "Contato",
+                    "endereco": b["endereco"],
+                    "fonte": b["fonte"],
+                    "wpp_url": _montar_url_whatsapp_saida(full_55, form_prosp["mensagem"]),
+                })
+            fontes_txt = ", ".join(fontes) if fontes else "nenhuma fonte com telefone respondeu"
+            if resultados:
+                aviso = f"{len(resultados)} contato(s) encontrado(s) para '{form_prosp['ramo']}' em {form_prosp['cidade']} - {form_prosp['uf']} (fontes: {fontes_txt})."
+            else:
+                diag_txt = f" ({' | '.join(diagnostico[:4])})" if diagnostico else ""
+                aviso = f"Nenhum contato encontrado para '{form_prosp['ramo']}' em {form_prosp['cidade']} - {form_prosp['uf']} (fontes: {fontes_txt}{diag_txt})."
 
-    corpo = render_template_string(
+    miolo = render_template_string(
         ADMIN_PROSPECCAO_BODY,
         form_prosp=form_prosp,
         resultados=resultados,
         aviso=aviso,
     )
-    return _render_admin_page("prospeccao", corpo)
+    return renderizar_admin("prospeccao", miolo)
 
 
 @app.route("/admin/contatos-sp", methods=["GET", "POST"])
 @exigir_admin
 def admin_contatos_sp():
-    aviso = None
+    aviso = (request.args.get("aviso") or "").strip()
     filtro_cidade = (request.values.get("cidade") or "").strip()
     filtro_criterio = (request.values.get("criterio") or "").strip()
     filtro_status = (request.values.get("status") or "").strip()
@@ -5504,17 +5499,17 @@ def admin_contatos_sp():
         if acao == "adicionar":
             ok, msg = adicionar_contato_sp(
                 nome=request.form.get("nome") or "",
-                criterio=request.form.get("criterio") or "advocacia_familia",
+                criterio=request.form.get("criterio") or "advocacia",
                 cidade=request.form.get("cidade") or "Piracicaba",
                 telefone=request.form.get("telefone") or "",
                 email=request.form.get("email") or "",
                 observacao=request.form.get("observacao") or "",
                 status="Novo",
             )
-            aviso = msg if ok else f"Atenção: {msg}"
+            aviso = msg
         elif acao == "importar_web":
-            cid_imp = (request.form.get("cidade_import") or "Piracicaba").strip()
-            crit_imp = (request.form.get("criterio_import") or "advocacia_familia").strip()
+            cid_imp = (request.form.get("cidade_import") or "Piracicaba").strip() or "Piracicaba"
+            crit_imp = (request.form.get("criterio_import") or "advocacia").strip()
             _, msg = importar_contatos_sp_da_web(cid_imp, crit_imp)
             aviso = msg
             filtro_cidade = cid_imp
@@ -5524,451 +5519,67 @@ def admin_contatos_sp():
             novo_st = (request.form.get("novo_status") or "Novo").strip()
             if novo_st in ("Novo", "Contatado", "Em Negociação", "Convertido"):
                 base = carregar_contatos_sp()
-                for item in base:
-                    if item.get("id") == cid_item:
-                        item["status"] = novo_st
+                for it in base:
+                    if it.get("id") == cid_item:
+                        it["status"] = novo_st
                         break
                 salvar_contatos_sp(base)
                 aviso = f"Status atualizado para '{novo_st}'."
         elif acao == "excluir":
             cid_item = (request.form.get("contato_id") or "").strip()
-            base = [item for item in carregar_contatos_sp() if item.get("id") != cid_item]
-            salvar_contatos_sp(base)
+            base = carregar_contatos_sp()
+            nova_base = [it for it in base if it.get("id") != cid_item]
+            salvar_contatos_sp(nova_base)
             aviso = "Contato removido da base de São Paulo."
 
     base_sp = carregar_contatos_sp()
     filtrados: list[dict] = []
-    cidade_f_norm = normalizar_texto(filtro_cidade)
+    f_cid_norm = normalizar_texto(filtro_cidade)
 
     for item in base_sp:
-        if not _eh_contato_sp_valido(item.get("cidade") or "", item.get("uf") or "SP", item.get("telefone") or ""):
+        uf_item = normalizar_uf(item.get("uf") or "SP")
+        full_55 = item.get("whatsapp_full") or ""
+        if uf_item != "SP" or (full_55 and full_55 in MEUS_NUMEROS_IGNORAR):
             continue
-        if filtro_criterio and item.get("criterio") != filtro_criterio:
-            continue
-        if filtro_status and item.get("status") != filtro_status:
-            continue
-        if cidade_f_norm:
-            c_item_norm = normalizar_texto(item.get("cidade") or "")
-            ddd_item = (item.get("whatsapp_full") or "")[4:6]
-            if cidade_f_norm not in c_item_norm and cidade_f_norm != ddd_item:
+
+        cid_item = item.get("cidade") or ""
+        ddd_item = full_55[2:4] if len(full_55) >= 4 else ""
+        if f_cid_norm:
+            bate_cid = (f_cid_norm in normalizar_texto(cid_item)) or (f_cid_norm == ddd_item)
+            if not bate_cid:
                 continue
 
-        crit_info = CRITERIOS_SP_INVESTIGACAO.get(
-            item.get("criterio") or "advocacia_familia",
-            CRITERIOS_SP_INVESTIGACAO["advocacia_familia"],
-        )
-        msg_wpp = (
-            f"Olá! Tudo bem? Sou da A.I.C - Agência de Investigação Charlie "
-            f"({WHATSAPP_AIC_URL}). Atuamos em {item.get('cidade') or 'SP'} com investigação "
-            f"particular ({crit_info['label']}), com sigilo e conformidade legal."
-        )
-        item_view = dict(item)
-        item_view["criterio_label"] = crit_info["label"]
-        item_view["prioridade"] = crit_info["prioridade"]
-        item_view["wpp_url"] = _montar_url_whatsapp_saida(item["whatsapp_full"], msg_wpp)
-        filtrados.append(item_view)
+        crit_item = item.get("criterio") or "advocacia"
+        if filtro_criterio and crit_item != filtro_criterio:
+            continue
 
-    corpo = render_template_string(
+        st_item = item.get("status") or "Novo"
+        if filtro_status and st_item != filtro_status:
+            continue
+
+        info_c = CRITERIOS_SP_INVESTIGACAO.get(crit_item) or CRITERIOS_SP_INVESTIGACAO["advocacia"]
+        msg_abordagem = (
+            f"Olá, tudo bem? Sou da A.I.C - Agência de Investigação Charlie (Piracicaba/SP). "
+            f"Atuamos com investigação particular lícita ({info_c['label']}) em {cid_item}/SP. "
+            f"Podemos conversar sobre como apoiar suas demandas?"
+        )
+        filtrados.append({
+            **item,
+            "criterio_label": info_c["label"],
+            "prioridade": info_c["prioridade"],
+            "wpp_url": _montar_url_whatsapp_saida(full_55, msg_abordagem) if full_55 else "",
+        })
+
+    miolo = render_template_string(
         ADMIN_CONTATOS_SP_BODY,
-        aviso=aviso,
         criterios=CRITERIOS_SP_INVESTIGACAO,
         contatos=filtrados,
         filtro_cidade=filtro_cidade,
         filtro_criterio=filtro_criterio,
         filtro_status=filtro_status,
-    )
-    return _render_admin_page("contatos_sp", corpo)
-   
-    
-    DIRETORIO_PDF_INICIAL: list[dict] = [
-    # 1. Escritórios de Advocacia (41)
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Advocacia Godoy", "cidade": "Piracicaba - SP", "endereco": "R. Moraes Barros, 956 - Centro", "telefone": "(19) 3433-7202", "whatsapp_status": "Sim — (19) 3433-7202", "whatsapp_num": "(19) 3433-7202", "canal": "advocaciagodoy.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Advocacia Ávila - Dr. Cristiano Ávila", "cidade": "Piracicaba - SP", "endereco": "R. Prudente de Morais, 459 - 2º Andar - Centro", "telefone": "(11) 98519-3150", "whatsapp_status": "Sim — (11) 98519-3150", "whatsapp_num": "(11) 98519-3150", "canal": "advocaciaavila.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Mariane Marçal de Araujo Advocacia", "cidade": "Piracicaba - SP", "endereco": "R. João Oliveira Algodoal, 12 - Sl 4 - Jd. Elite", "telefone": "(19) 99641-6741", "whatsapp_status": "Sim — (19) 99641-6741", "whatsapp_num": "(19) 99641-6741", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Jamil Aparecido Milani Advogados", "cidade": "Piracicaba - SP", "endereco": "R. Treze de Maio, 797 - Sl 11 - Centro", "telefone": "(19) 3435-7552", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3435-7552", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "FP Advocacia Trabalhista", "cidade": "Piracicaba - SP", "endereco": "Av. Dois Córregos, 1000 - Piracicamirim", "telefone": "(19) 98355-5007", "whatsapp_status": "Sim — (19) 98355-5007", "whatsapp_num": "5519983555007", "canal": "wa.me/5519983555007"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Karoline Correia Carreira Advocacia", "cidade": "Piracicaba - SP", "endereco": "R. Voluntários de Piracicaba, 1105 - Sl 2 - Cidade Alta", "telefone": "(19) 98955-4747", "whatsapp_status": "Sim — (19) 98955-4747", "whatsapp_num": "(19) 98955-4747", "canal": "advkaroline correia.vercel.app"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Sabino Advogados - Família e Sucessões", "cidade": "Piracicaba - SP", "endereco": "R. Gov. Pedro de Toledo, 1412 - Centro", "telefone": "(19) 97419-1111", "whatsapp_status": "Sim — (19) 97419-1111", "whatsapp_num": "(19) 97419-1111", "canal": "instagram.com/yasminsabino.adv"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Janaina Leite Advocacia", "cidade": "Piracicaba - SP", "endereco": "Av. Dona Francisca, 499 - Sl 8 - Vila Rezende", "telefone": "(19) 99966-1778", "whatsapp_status": "Sim — (19) 99966-1778", "whatsapp_num": "(19) 99966-1778", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Luana Alexandre Bomtempo Advocacia", "cidade": "Piracicaba - SP", "endereco": "R. Campos Salles, 1818 - S 62 - Vila Boyes", "telefone": "(19) 98814-8452", "whatsapp_status": "Sim — (19) 98814-8452", "whatsapp_num": "(19) 98814-8452", "canal": "instagram.com/adv.luanabomtempo"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Dra. Ellen Sgarbiero Advocacia", "cidade": "Piracicaba - SP", "endereco": "R. Rafael Aloisi - Piracicaba", "telefone": "(19) 98102-9844", "whatsapp_status": "Sim — (19) 98102-9844", "whatsapp_num": "(19) 98102-9844", "canal": "ellensgarbiero.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Emerson Maximo Advocacia", "cidade": "Piracicaba - SP", "endereco": "Av. Dr. João Teodoro, 1498 - Vila Rezende", "telefone": "(19) 99608-0983", "whatsapp_status": "Sim — (19) 99608-0983", "whatsapp_num": "(19) 99608-0983", "canal": "maximoadvogado.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Manfrinato e Queiroz Advocacia", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "Via Site Oficial", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "manfrinatoequeirozadv.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Seghese Advocacia", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "Via Site Oficial", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "segheseadvocacia.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "RH Advogados", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "Via Site Oficial", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "rhadvogados.adv.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Pollo, Oliveira & Quiles Advogados", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "Via Site Oficial", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "poq.adv.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Dr. Silas Gonçalves Mariano", "cidade": "Piracicaba - SP", "endereco": "R. Saldanha Marinho, 1933 - Centro", "telefone": "(19) 3434-8854", "whatsapp_status": "Não (SMS / Telefone)", "whatsapp_num": "", "canal": "advogadosmariano.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Vicenzotto Advogados", "cidade": "Piracicaba - SP", "endereco": "R. Treze de Maio, 797 - Sl 15 - Centro", "telefone": "(19) 3434-0000", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "BMV Advogados (Barrichello, Masson e Venâncio)", "cidade": "Piracicaba - SP", "endereco": "R. Santa Cruz, 674 - Alto", "telefone": "Via Google Maps", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Gonzaga Franco Advogados", "cidade": "Piracicaba - SP", "endereco": "R. Quinze de Novembro, 631 - Centro", "telefone": "Via Google Maps", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Pedroso Advogados Associados", "cidade": "Piracicaba - SP", "endereco": "Av. Brasil, 1000 - Cidade Jardim", "telefone": "Via Google Maps", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Marques e Marques Advogados", "cidade": "Piracicaba - SP", "endereco": "R. Dr. João Sampaio, 899 - São Judas", "telefone": "(19) 3422-7045", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "marquesadvogados.com"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "ALARICO ADVOGADOS", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "Av. Monte Castelo, 343 - Centro", "telefone": "(19) 3628-1110", "whatsapp_status": "Sim — (19) 99726-7890", "whatsapp_num": "(19) 99726-7890", "canal": "alaricoadvogados.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Pereira Marangoni Advogados", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "R. Santa Bárbara, 729 - Sl 42 - Centro", "telefone": "(19) 99364-9440", "whatsapp_status": "Sim — (19) 99364-9440", "whatsapp_num": "(19) 99364-9440", "canal": "Google Sites"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Carine Santana | Advogada", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "R. José Fernandes Mollon, 322 - Sl 4", "telefone": "(19) 99361-3813", "whatsapp_status": "Sim — (19) 99361-3813", "whatsapp_num": "(19) 99361-3813", "canal": "carinesantana.com"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Kamila Victório Advocacia", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "R. Prof. Antônio Arruda Ribeiro, 85", "telefone": "(19) 98981-0323", "whatsapp_status": "Sim — (19) 98981-0323", "whatsapp_num": "(19) 98981-0323", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Advocacia Jaqueline Ferreira", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "Av. Alfredo Contato, 615 - Sl 01", "telefone": "(19) 98147-9956", "whatsapp_status": "Sim — (19) 98147-9956", "whatsapp_num": "(19) 98147-9956", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Dutra Advogados (Dra. Claudia Dutra)", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "Atendimento Regional SBO / Americana", "telefone": "(19) 99225-3854", "whatsapp_status": "Sim — (19) 99225-3854", "whatsapp_num": "(19) 99225-3854", "canal": "advogadosdutra.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Dra. Jaíra Roberta Azevedo Carvalho", "cidade": "Americana - SP", "endereco": "R. Princesa Isabel, 120 - Centro", "telefone": "(19) 98164-6949", "whatsapp_status": "Sim — (19) 98164-6949", "whatsapp_num": "(19) 98164-6949", "canal": "Google Maps"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Galassi e Nazatto Advogados", "cidade": "Americana - SP", "endereco": "R. Luís Delbem, 52 - Sl 03 - Vila Pavan", "telefone": "(19) 3601-1773", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3601-1773", "canal": "galassienazatto.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Simone Rossi - Advogada Trabalhista", "cidade": "Americana - SP", "endereco": "R. Carioba, 20 - Centro", "telefone": "(19) 99734-0790", "whatsapp_status": "Não (SMS / Telefone)", "whatsapp_num": "", "canal": "simonerossi.adv.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Ângela Morgana Advocacia", "cidade": "Limeira - SP", "endereco": "R. Emílio Kuntz Busch, 527 - Anavec", "telefone": "(19) 99740-7201", "whatsapp_status": "Sim — (19) 99740-7201", "whatsapp_num": "(19) 99740-7201", "canal": "angelamorganaadvocacia.com"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Castiglioni e Santos Advogados Associados", "cidade": "Limeira - SP", "endereco": "R. Treze de Maio, 257 - Centro", "telefone": "(19) 3441-7111", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3441-7111", "canal": "castiglioniesantos.adv.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Menezes Bonato Advogados", "cidade": "Limeira - SP", "endereco": "R. Sete de Setembro, 602 - Centro", "telefone": "(19) 3444-8624", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3444-8624", "canal": "menezesbonato.adv.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Dra. Raabe Ariza (Ariza & Amaral)", "cidade": "Limeira - SP", "endereco": "Limeira - SP", "telefone": "(19) 99913-0437", "whatsapp_status": "Sim — (19) 99913-0437", "whatsapp_num": "(19) 99913-0437", "canal": "b12sites.com"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Rafael Pires Advocacia", "cidade": "Rio Claro - SP", "endereco": "Av. 1, 511 - Centro", "telefone": "(19) 99624-7676", "whatsapp_status": "Sim — (19) 99624-7676", "whatsapp_num": "5519996247676", "canal": "wa.me/5519996247676"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Caroline Filier Beloto Advocacia", "cidade": "Rio Claro - SP", "endereco": "Av. 9, 625 - Saúde", "telefone": "(19) 98226-9181", "whatsapp_status": "Sim — (19) 98226-9181", "whatsapp_num": "(19) 98226-9181", "canal": "carolinebeloto.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Dra. Amanda Gaino Franco Bregadioli", "cidade": "Rio Claro - SP", "endereco": "R. 8, 1035 - Centro", "telefone": "(19) 98128-4300", "whatsapp_status": "Sim — (19) 98128-4300", "whatsapp_num": "(19) 98128-4300", "canal": "escritorio-online.com"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Advocacia Maschietto (Dr. Clovis Maschietto)", "cidade": "Capivari - SP", "endereco": "R. Cel. Delfino, 134 - Centro", "telefone": "(19) 98136-9460", "whatsapp_status": "Sim — (19) 98136-9460", "whatsapp_num": "(19) 98136-9460", "canal": "clovismaschietto.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Dr. Juliano Lacerda Advocacia", "cidade": "Capivari - SP", "endereco": "R. André de Melo, 286 - Centro", "telefone": "(19) 98958-8576", "whatsapp_status": "Sim — (19) 98958-8576", "whatsapp_num": "(19) 98958-8576", "canal": "lacerdaadvocacia.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Advocacia Pereira", "cidade": "Capivari - SP", "endereco": "R. João Vaz, 681 - Centro", "telefone": "(19) 99343-6566", "whatsapp_status": "Sim — (19) 99343-6566", "whatsapp_num": "(19) 99343-6566", "canal": "advocaciapereirasp.com.br"},
-    {"segmento": "1. Escritórios de Advocacia", "nome": "Milena Carvalho Advocacia", "cidade": "Capivari - SP", "endereco": "Av. Piratininga, 508 - Sl 04 - Vila Souza", "telefone": "(19) 98919-7138", "whatsapp_status": "Sim — (19) 98919-7138", "whatsapp_num": "(19) 98919-7138", "canal": "Instagram"},
-
-    # 2. Logística, Transportadoras e Centros de Distribuição (29)
-    {"segmento": "2. Logística e Transportadoras", "nome": "Fernando Express Transportadora", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "(19) 99700-5176", "whatsapp_status": "Sim — (19) 99700-5176", "whatsapp_num": "(19) 99700-5176", "canal": "fernandoexpress.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "CIA Cargas Transportes e Logística", "cidade": "Piracicaba - SP", "endereco": "R. Paulo Luiz Colognese, 190 - Santa Rosa", "telefone": "(19) 99721-7595", "whatsapp_status": "Sim — (19) 99721-7595", "whatsapp_num": "(19) 99721-7595", "canal": "ciacargas.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Marije Logística e Transportes", "cidade": "Piracicaba - SP", "endereco": "R. José Pinto de Almeida, 149 - Sl 05", "telefone": "(19) 3421-5351", "whatsapp_status": "Sim — (19) 99212-5551", "whatsapp_num": "(19) 99212-5551", "canal": "marije.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Move Express – Fretes e Logística", "cidade": "Piracicaba - SP", "endereco": "Av. Dr. Paulo de Moraes, 555 - Centro", "telefone": "(19) 99234-9565", "whatsapp_status": "Sim — (19) 99234-9565", "whatsapp_num": "(19) 99234-9565", "canal": "moveentregas.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Queiroz Transportes", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "(19) 99493-2413", "whatsapp_status": "Sim — (19) 99493-2413", "whatsapp_num": "(19) 99493-2413", "canal": "Google Maps"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "TransD Transportes", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "(19) 3422-0648", "whatsapp_status": "Sim — (19) 99728-8637", "whatsapp_num": "(19) 99728-8637", "canal": "piracicabafacil.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Barela Transportes", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "(19) 99698-8630", "whatsapp_status": "Sim — (19) 99698-8630", "whatsapp_num": "(19) 99698-8630", "canal": "piracicabafacil.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "CPA Express Logística", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "Via Site Oficial", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "cpaexpress.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Courier Express Logística", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "Via Site / WhatsApp", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "courierexpress.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "STEEL LOG Piracicaba", "cidade": "Piracicaba - SP", "endereco": "Rod. SP-127, Km 26 - Pq. São Jorge", "telefone": "(19) 3185-0441", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "steellog.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "STE Transportes S.A.", "cidade": "Piracicaba - SP", "endereco": "R. Luiz Silveira Pedreira, 100 - Capim Fino", "telefone": "(19) 3052-8300", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "stetransportes.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Novamérica Transportes", "cidade": "Piracicaba - SP", "endereco": "R. Alexandre Herculano, 120 - Vila Monteiro", "telefone": "(19) 3422-2556", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "novamericatransportes.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Piralog Logística", "cidade": "Piracicaba - SP", "endereco": "R. Frei Honório Franco, 90 - Jd. Abaeté", "telefone": "Via Site Oficial", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "piralog.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Glovis Brasil Logística Ltda.", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "(19) 3430-5467", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "ANTT / HiperTMS"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Luzardi Transportes Ltda.", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "R. do Café, 676 - Jardim Pérola", "telefone": "(19) 3457-1067", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3457-1067", "canal": "luzardi.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "AMR Cargas e Encomendas Ltda.", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "R. do Aço, 378 - Jardim Pérola", "telefone": "(19) 3458-2202", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3458-2202", "canal": "amrcargas.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "AG Logística e Transportes", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "R. Maria Isabel Sans Dodson, 110", "telefone": "(19) 99866-7873", "whatsapp_status": "Sim — (19) 99866-7873", "whatsapp_num": "(19) 99866-7873", "canal": "agtransporteslog.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Vetlog Transportadora", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "Av. Claudionor Furlan, 333 - CINTEC", "telefone": "(19) 99425-0065", "whatsapp_status": "Sim — (19) 99425-0065", "whatsapp_num": "(19) 99425-0065", "canal": "Google Maps"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "D. Aquino Transportadora", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "R. Alfeu Schmidt, 260 - Planalto do Sol II", "telefone": "(19) 2216-9919", "whatsapp_status": "Sim — (19) 98221-6111", "whatsapp_num": "(19) 98221-6111", "canal": "daquinotransportes.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "JadLog Americana (TWA Logística)", "cidade": "Americana - SP", "endereco": "Av. de Cillo, 4021 - Jardim São José", "telefone": "(19) 3012-2404", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3012-2404", "canal": "twalogistica.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "MFT Express Transportes", "cidade": "Americana - SP", "endereco": "Av. São Jerônimo, 2449 - Morada do Sol", "telefone": "(19) 3604-4446", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3604-4446", "canal": "mftexpress.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "SSALOG Transporte e Logística", "cidade": "Americana - SP", "endereco": "R. Pres. Vargas, 925 - Vila Pavan", "telefone": "(19) 98191-5596", "whatsapp_status": "Sim — (19) 98191-5596", "whatsapp_num": "(19) 98191-5596", "canal": "ssalogistica.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Novorumo Transportes Ltda.", "cidade": "Limeira - SP", "endereco": "Via Anhanguera, Km 141 - Bairro dos Pires", "telefone": "(19) 3513-9100", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3513-9100", "canal": "novorumotrans.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Covre Transportes e Logística", "cidade": "Limeira - SP", "endereco": "Via Anhanguera, Km 147,5 - Jd. Nova Limeira", "telefone": "(19) 3404-4688", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3404-4688", "canal": "covre.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "JadLog Limeira (RMC Logística)", "cidade": "Limeira - SP", "endereco": "R. José Malaman, 77 - Granja Machado", "telefone": "(19) 98320-0692", "whatsapp_status": "Sim — (19) 98320-0692", "whatsapp_num": "(19) 98320-0692", "canal": "jadlogrmc.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Transportadora Spego", "cidade": "Rio Claro - SP", "endereco": "R. 4 Ji, 166 - Jardim Inocoop", "telefone": "(19) 99927-3877", "whatsapp_status": "Sim — (19) 99927-3877", "whatsapp_num": "(19) 99927-3877", "canal": "Google Maps"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Centro Logístico de Rio Claro", "cidade": "Rio Claro - SP", "endereco": "Av. Cabo Basílio Zechim Jr, 344", "telefone": "(19) 3523-8003", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "centrologisticorioclaro.com.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Capivari Soluções Logísticas", "cidade": "Capivari - SP", "endereco": "Eixo SP-075 / Capivari - SP", "telefone": "(19) 3765-8700", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3765-8700", "canal": "capivari.log.br"},
-    {"segmento": "2. Logística e Transportadoras", "nome": "Transportadora Equipartis Express", "cidade": "Capivari - SP", "endereco": "R. Alcides Pires de Campos, 334", "telefone": "(19) 3492-1000", "whatsapp_status": "Não (Messenger / Tel)", "whatsapp_num": "", "canal": "equipartis.com.br"},
-
-    # 3. Segurança Privada, Vigilância e Prevenção de Perdas (14)
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Gear Segurança", "cidade": "Piracicaba / Limeira - SP", "endereco": "Atendimento Regional - Piracicaba", "telefone": "Via Site / WhatsApp", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "gearseguranca.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Grupo Miner Segurança", "cidade": "Piracicaba / Limeira - SP", "endereco": "Atendimento Regional - Piracicaba", "telefone": "Via Site / WhatsApp", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "grupominer.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Versátil Serviços e Terceirização", "cidade": "Piracicaba - SP", "endereco": "R. São João, 804 - Cidade Alta", "telefone": "(19) 2533-1323", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 2533-1323", "canal": "versatilpiracicaba.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "BM Segurança Patrimonial", "cidade": "Piracicaba - SP", "endereco": "Piracicaba e Região - SP", "telefone": "(14) 99840-3186", "whatsapp_status": "Sim — (14) 99840-3186", "whatsapp_num": "(14) 99840-3186", "canal": "gamma.site"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Meip Monitoramento Ltda.", "cidade": "Piracicaba - SP", "endereco": "Av. Dr. Paulo de Morais, 555 - Sl 12", "telefone": "(19) 99931-8847", "whatsapp_status": "Sim — (19) 99931-8847", "whatsapp_num": "(19) 99931-8847", "canal": "meip.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Lucci Alarmes", "cidade": "Piracicaba - SP", "endereco": "R. Dona Eugênia, 373 - Centro", "telefone": "(19) 3428-1213", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3428-1213", "canal": "luccialarmes.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "PiraSeg Tecnologia e Segurança", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "Via Site Oficial", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "piraseg.com"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Spartaco Terceirizações Ltda.", "cidade": "Piracicaba - SP", "endereco": "Piracicaba - SP", "telefone": "Via Site Oficial", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "spartaco.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Proteja Segurança", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "R. Graça Martins, 138 - Centro", "telefone": "(19) 3455-0707", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "(19) 3455-0707", "canal": "protejaseg.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "SOS Segurança Inteligente", "cidade": "Americana - SP", "endereco": "R. Dom Pedro II, 878 - Vila Galo", "telefone": "(19) 3471-4516", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3471-4516", "canal": "sosseguranca.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "PS Proteção – Proteção e Segurança", "cidade": "Americana / SBO - SP", "endereco": "R. São Gabriel, 1623 - Vila Belvedere", "telefone": "(19) 3478-7799", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3478-7799", "canal": "psprotecao.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Segserve Segurança Privada", "cidade": "Limeira - SP", "endereco": "R. Benedicto de Paula, 293 - Jd. Lago Azul", "telefone": "(19) 99637-7143", "whatsapp_status": "Sim — (19) 99637-7143", "whatsapp_num": "(19) 99637-7143", "canal": "segserveseguranca.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Grupo Semprel – Segurança e Facilities", "cidade": "Rio Claro - SP", "endereco": "Av. M 27, 32 - Jardim Floridiana", "telefone": "(19) 3535-4711", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3535-4711", "canal": "gruposemprel.com.br"},
-    {"segmento": "3. Segurança Privada e Vigilância", "nome": "Persegue Segurança", "cidade": "Capivari - SP", "endereco": "Base Operacional Capivari - SP", "telefone": "Via Site / WhatsApp", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "", "canal": "persegueseguranca.com.br"},
-
-    # 4. Indústrias (12)
-    {"segmento": "4. Indústrias", "nome": "Caterpillar Brasil Ltda.", "cidade": "Piracicaba - SP", "endereco": "Rod. SP-304, Km 157 - Dist. Ind. Unileste", "telefone": "(19) 2106-2106", "whatsapp_status": "Não (Corporativo)", "whatsapp_num": "", "canal": "caterpillar.com"},
-    {"segmento": "4. Indústrias", "nome": "Hyundai Motor Brasil (HMB)", "cidade": "Piracicaba - SP", "endereco": "Av. Hyundai, 777 - Água Santa", "telefone": "0800 770 3355", "whatsapp_status": "Sim — (11) 99794-3355", "whatsapp_num": "(11) 99794-3355", "canal": "hyundai.com.br"},
-    {"segmento": "4. Indústrias", "nome": "ArcelorMittal Brasil", "cidade": "Piracicaba - SP", "endereco": "Av. Mal. Castelo Branco, 101 - Jd. Primavera", "telefone": "(19) 3403-6500", "whatsapp_status": "Não (Corporativo)", "whatsapp_num": "", "canal": "brasil.arcelormittal.com"},
-    {"segmento": "4. Indústrias", "nome": "Dedini S/A Indústrias de Base", "cidade": "Piracicaba - SP", "endereco": "Rod. SP-127, Km 26,3 - Vila Rezende", "telefone": "(19) 3403-3000", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "dedini.com.br"},
-    {"segmento": "4. Indústrias", "nome": "Oji Papéis Especiais Ltda.", "cidade": "Piracicaba - SP", "endereco": "Av. Dr. João Teodoro, 1900 - Vila Rezende", "telefone": "(19) 3403-7000", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "ojipapeis.com.br"},
-    {"segmento": "4. Indústrias", "nome": "NG Metalúrgica S.A.", "cidade": "Piracicaba - SP", "endereco": "Est. Lázaro Pedro de Oliveira, 300 - Capim Fino", "telefone": "(19) 3429-7272", "whatsapp_status": "Sim — Botão no site", "whatsapp_num": "(19) 3429-7272", "canal": "ngmetalurgica.com.br"},
-    {"segmento": "4. Indústrias", "nome": "Metalpira Metalúrgica", "cidade": "Piracicaba - SP", "endereco": "Av. São Paulo, 2166 - Pauliceia", "telefone": "(19) 2534-0021", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "metalpira.com.br"},
-    {"segmento": "4. Indústrias", "nome": "Usilev Indústria e Usinagem", "cidade": "Piracicaba - SP", "endereco": "R. Fausto Lex, 191 - Jardim Pacaembu", "telefone": "(19) 3433-9719", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3433-9719", "canal": "usilev.com.br"},
-    {"segmento": "4. Indústrias", "nome": "Indústrias Romi S.A.", "cidade": "Santa Bárbara d'Oeste - SP", "endereco": "Av. Pérola Byington, 56 - Centro", "telefone": "(19) 3455-9000", "whatsapp_status": "Não (Corporativo)", "whatsapp_num": "", "canal": "romi.com"},
-    {"segmento": "4. Indústrias", "nome": "Goodyear do Brasil", "cidade": "Americana - SP", "endereco": "Av. dos Pinheiros, s/n - Pq. Novo Mundo", "telefone": "(19) 3471-8000", "whatsapp_status": "Não (Corporativo)", "whatsapp_num": "", "canal": "goodyear.com.br"},
-    {"segmento": "4. Indústrias", "nome": "Ajinomoto do Brasil", "cidade": "Limeira - SP", "endereco": "Via Anhanguera, Km 131 - Jaguari", "telefone": "(19) 3404-9000", "whatsapp_status": "Não (Corporativo)", "whatsapp_num": "", "canal": "ajinomoto.com.br"},
-    {"segmento": "4. Indústrias", "nome": "Whirlpool S.A.", "cidade": "Rio Claro - SP", "endereco": "Av. Brasil, 4000 - Distrito Industrial", "telefone": "(19) 3522-5000", "whatsapp_status": "Não (Corporativo)", "whatsapp_num": "", "canal": "whirlpool.com.br"},
-
-    # 5. Agronegócio, Usinas Sucroenergéticas e Cooperativas (6)
-    {"segmento": "5. Agronegócio e Usinas", "nome": "Raízen — Bioparque Costa Pinto", "cidade": "Piracicaba - SP", "endereco": "Rod. SP-308, Km 175 - Santa Teresinha", "telefone": "(19) 3403-2000", "whatsapp_status": "Não (Corporativo)", "whatsapp_num": "", "canal": "raizen.com.br"},
-    {"segmento": "5. Agronegócio e Usinas", "nome": "CTC — Centro de Tecnologia Canavieira", "cidade": "Piracicaba - SP", "endereco": "Fazenda Santo Antônio, s/n", "telefone": "(19) 3429-8199", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "ctc.com.br"},
-    {"segmento": "5. Agronegócio e Usinas", "nome": "Usina Alto Alegre S/A", "cidade": "Piracicaba - SP", "endereco": "R. Treze de Maio, 797 - Centro", "telefone": "(19) 3434-3968", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "usinaaltoalegre.com.br"},
-    {"segmento": "5. Agronegócio e Usinas", "nome": "Coplacana (Cooperativa)", "cidade": "Piracicaba - SP", "endereco": "Av. Com. Luciano Guidotti, 1937", "telefone": "(19) 3401-2200", "whatsapp_status": "Sim — Canal Cooperado", "whatsapp_num": "(19) 3401-2200", "canal": "coplacana.com.br"},
-    {"segmento": "5. Agronegócio e Usinas", "nome": "Usina São Martinho (Unidade Iracema)", "cidade": "Iracemápolis - SP", "endereco": "Fazenda Iracema, s/n - Zona Rural", "telefone": "(19) 3456-9000", "whatsapp_status": "Não (Corporativo)", "whatsapp_num": "", "canal": "saomartinho.com.br"},
-    {"segmento": "5. Agronegócio e Usinas", "nome": "Usina São José (Zilor)", "cidade": "Rio das Pedras - SP", "endereco": "Fazenda São José, s/n - Zona Rural", "telefone": "(19) 3493-9000", "whatsapp_status": "Não informado", "whatsapp_num": "", "canal": "zilor.com.br"},
-
-    # 6. Varejo, Supermercados e Redes Atacadistas (8)
-    {"segmento": "6. Varejo, Supermercados e Atacado", "nome": "Supermercados Pague Menos", "cidade": "SBO / Piracicaba - SP", "endereco": "Av. Santa Bárbara, 777 - Vila Mollon", "telefone": "(19) 3499-1000", "whatsapp_status": "Sim — Canal Oficial", "whatsapp_num": "(19) 3499-1000", "canal": "superpaguemenos.com.br"},
-    {"segmento": "6. Varejo, Supermercados e Atacado", "nome": "Atacadão — Piracicaba Piracicamirim", "cidade": "Piracicaba - SP", "endereco": "Av. Dr. Cássio Pascoal Padovani, 150", "telefone": "(19) 3372-6169", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 3372-6169", "canal": "atacadao.com.br"},
-    {"segmento": "6. Varejo, Supermercados e Atacado", "nome": "Arena Atacado — Vila Industrial", "cidade": "Piracicaba - SP", "endereco": "Av. Brasília, 571 - Vila Industrial", "telefone": "(19) 99712-2152", "whatsapp_status": "Sim — (19) 99712-2152", "whatsapp_num": "(19) 99712-2152", "canal": "arenaatacado.com.br"},
-    {"segmento": "6. Varejo, Supermercados e Atacado", "nome": "Max Atacadista (Grupo Muffato)", "cidade": "Piracicaba - SP", "endereco": "Av. Dois Córregos, 3005", "telefone": "(19) 3052-7846", "whatsapp_status": "Não (Messenger / SAC)", "whatsapp_num": "", "canal": "maxatacadista.com.br"},
-    {"segmento": "6. Varejo, Supermercados e Atacado", "nome": "Atacadinho Piracicaba", "cidade": "Piracicaba - SP", "endereco": "Av. Me. Maria Teodora, 83 - Jaraguá", "telefone": "(19) 99807-7335", "whatsapp_status": "Sim — (19) 99807-7335", "whatsapp_num": "(19) 99807-7335", "canal": "Google Maps"},
-    {"segmento": "6. Varejo, Supermercados e Atacado", "nome": "Covabra Supermercados", "cidade": "Piracicaba / Limeira - SP", "endereco": "Av. Independência, 2757 - Alemães", "telefone": "(19) 3403-4800", "whatsapp_status": "Sim — Canal Oficial", "whatsapp_num": "(19) 3403-4800", "canal": "covabra.com.br"},
-    {"segmento": "6. Varejo, Supermercados e Atacado", "nome": "Delta Supermercados", "cidade": "Piracicaba - SP", "endereco": "Av. Dr. Paulo de Moraes, 1001 - Paulista", "telefone": "(19) 3437-7700", "whatsapp_status": "Sim — Canal Oficial", "whatsapp_num": "(19) 3437-7700", "canal": "deltasuper.com.br"},
-    {"segmento": "6. Varejo, Supermercados e Atacado", "nome": "Enxuto Supermercados", "cidade": "Piracicaba / Rio Claro - SP", "endereco": "Av. Armando de Salles Oliveira, 1600", "telefone": "(19) 3417-8900", "whatsapp_status": "Sim — Canal Oficial", "whatsapp_num": "(19) 3417-8900", "canal": "enxuto.com.br"},
-
-    # 7. Construtoras, Incorporadoras e Engenharia (6)
-    {"segmento": "7. Construtoras e Engenharia", "nome": "Stilus Construtora e Incorporadora", "cidade": "Piracicaba - SP", "endereco": "Av. Estados Unidos, 960 - Cidade Jardim", "telefone": "(19) 2534-8888", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 2534-8888", "canal": "construtorastilus.com.br"},
-    {"segmento": "7. Construtoras e Engenharia", "nome": "SCA Construtora", "cidade": "Piracicaba - SP", "endereco": "R. Voluntários de Piracicaba, 367 - Sl 3", "telefone": "(19) 99747-6891", "whatsapp_status": "Sim — (19) 99747-6891", "whatsapp_num": "(19) 99747-6891", "canal": "scaconstrutora.com.br"},
-    {"segmento": "7. Construtoras e Engenharia", "nome": "Le Mans Construtora", "cidade": "Piracicaba - SP", "endereco": "R. Manoel Ferraz de Arruda Campos, 463", "telefone": "(19) 2533-0370", "whatsapp_status": "Sim — Google Maps", "whatsapp_num": "(19) 2533-0370", "canal": "lemansconstrutora.com.br"},
-    {"segmento": "7. Construtoras e Engenharia", "nome": "Construtora Gomes", "cidade": "Piracicaba - SP", "endereco": "Centro, Piracicaba - SP", "telefone": "(19) 98156-6205", "whatsapp_status": "Sim — (19) 98156-6205", "whatsapp_num": "(19) 98156-6205", "canal": "construtoragomes.store"},
-    {"segmento": "7. Construtoras e Engenharia", "nome": "Embraplan Engenharia e Construções", "cidade": "Piracicaba - SP", "endereco": "Av. Carlos Botelho, 600 - São Dimas", "telefone": "(19) 3437-5000", "whatsapp_status": "Sim — Canal Comercial", "whatsapp_num": "(19) 3437-5000", "canal": "embraplan.com.br"},
-    {"segmento": "7. Construtoras e Engenharia", "nome": "Frias Neto Consultoria / Incorporações", "cidade": "Piracicaba - SP", "endereco": "R. Boa Morte, 1600 - Centro", "telefone": "(19) 3372-5000", "whatsapp_status": "Sim — Canal Oficial", "whatsapp_num": "(19) 3372-5000", "canal": "friasneto.com.br"},
-
-    # 8. Seguradoras, Saúde e Instituições Financeiras (6)
-    {"segmento": "8. Seguradoras, Saúde e Finanças", "nome": "Unimed Piracicaba (Hospital e Operadora)", "cidade": "Piracicaba - SP", "endereco": "Av. Antônio Correa Barbosa, 1680", "telefone": "(19) 3436-8000", "whatsapp_status": "Sim — Canal Oficial", "whatsapp_num": "(19) 3436-8000", "canal": "unimedpiracicaba.com.br"},
-    {"segmento": "8. Seguradoras, Saúde e Finanças", "nome": "Hospital dos Fornecedores de Cana (HFC)", "cidade": "Piracicaba - SP", "endereco": "Av. Barão de Valença, 716 - Vila Rezende", "telefone": "(19) 3403-2800", "whatsapp_status": "Sim — Canal Oficial", "whatsapp_num": "(19) 3403-2800", "canal": "hfcsaude.com.br"},
-    {"segmento": "8. Seguradoras, Saúde e Finanças", "nome": "Santa Casa de Misericórdia de Piracicaba", "cidade": "Piracicaba - SP", "endereco": "Av. Independência, 953 - Alto", "telefone": "(19) 3417-5000", "whatsapp_status": "Não (Central Telefônica)", "whatsapp_num": "", "canal": "santacasapiracicaba.com.br"},
-    {"segmento": "8. Seguradoras, Saúde e Finanças", "nome": "Sicoob Cooplivre (Cooperativa Financeira)", "cidade": "Piracicaba / Capivari - SP", "endereco": "Av. Independência, 2323 - Alemães", "telefone": "(19) 3401-2300", "whatsapp_status": "Sim — Canal Cooperado", "whatsapp_num": "(19) 3401-2300", "canal": "sicoob.com.br"},
-    {"segmento": "8. Seguradoras, Saúde e Finanças", "nome": "Sicredi União PR/SP (Regional)", "cidade": "Piracicaba / Limeira / RC", "endereco": "Av. Independência, 1250 - Alto", "telefone": "(19) 3437-9500", "whatsapp_status": "Sim — Canal Cooperado", "whatsapp_num": "(19) 3437-9500", "canal": "sicredi.com.br"},
-    {"segmento": "8. Seguradoras, Saúde e Finanças", "nome": "Porto Seguro / Azul Seguros (Sucursal)", "cidade": "Piracicaba / Americana - SP", "endereco": "Av. Independência, 1850 - Higienópolis", "telefone": "(19) 3417-3000", "whatsapp_status": "Sim — Canal Porto", "whatsapp_num": "(19) 3417-3000", "canal": "portoseguro.com.br"},
-]
-
-
-def _construir_diretorio_inicial() -> list[dict]:
-    itens: list[dict] = []
-    for idx, raw in enumerate(DIRETORIO_PDF_INICIAL, start=1):
-        norm = _normalizar_whatsapp_br(raw.get("whatsapp_num") or "")
-        itens.append({
-            "id": f"dir_{idx:03d}",
-            "segmento": raw["segmento"],
-            "nome": raw["nome"],
-            "cidade": raw["cidade"],
-            "endereco": raw["endereco"],
-            "telefone": raw["telefone"],
-            "whatsapp_status": raw["whatsapp_status"],
-            "whatsapp_full": norm[0] if norm else "",
-            "whatsapp_fmt": norm[1] if norm else "",
-            "tem_whatsapp": bool(norm),
-            "canal": raw["canal"],
-        })
-    return itens
-
-
-def carregar_diretorio_contatos() -> list[dict]:
-    os.makedirs(PASTA_DADOS, exist_ok=True)
-    with ESTADO_LOCK:
-        if not os.path.exists(ARQUIVO_DIRETORIO_CONTATOS):
-            dados_iniciais = _construir_diretorio_inicial()
-            with open(ARQUIVO_DIRETORIO_CONTATOS, "w", encoding="utf-8") as f:
-                json.dump(dados_iniciais, f, ensure_ascii=False, indent=2)
-            return dados_iniciais
-        try:
-            with open(ARQUIVO_DIRETORIO_CONTATOS, "r", encoding="utf-8") as f:
-                dados = json.load(f)
-                if isinstance(dados, list) and dados:
-                    return dados
-        except Exception:
-            pass
-        dados_fallback = _construir_diretorio_inicial()
-        with open(ARQUIVO_DIRETORIO_CONTATOS, "w", encoding="utf-8") as f:
-            json.dump(dados_fallback, f, ensure_ascii=False, indent=2)
-        return dados_fallback
-
-
-def salvar_diretorio_contatos(lista: list[dict]) -> None:
-    os.makedirs(PASTA_DADOS, exist_ok=True)
-    with ESTADO_LOCK:
-        with open(ARQUIVO_DIRETORIO_CONTATOS, "w", encoding="utf-8") as f:
-            json.dump(lista, f, ensure_ascii=False, indent=2)
-
-
-ADMIN_CONTATOS_BODY = """
-{% if aviso %}
-  <div class="aviso">{{ aviso }}</div>
-{% endif %}
-
-<div class="card">
-  <h3>Novo Contato</h3>
-  <form method="post" action="/admin/contatos/novo">
-    <div class="grid-3">
-      <div>
-        <label for="nc_nome">Nome / Empresa / Escritório *</label>
-        <input id="nc_nome" type="text" name="nome" required placeholder="Ex.: Silva & Associados Advocacia" />
-      </div>
-      <div>
-        <label for="nc_seg">Segmento</label>
-        <input id="nc_seg" type="text" name="segmento" list="lista_segmentos_dir" value="1. Escritórios de Advocacia" placeholder="Ex.: 1. Escritórios de Advocacia" />
-        <datalist id="lista_segmentos_dir">
-          {% for seg in segmentos %}
-            <option value="{{ seg }}"></option>
-          {% endfor %}
-        </datalist>
-      </div>
-      <div>
-        <label for="nc_cid">Cidade</label>
-        <input id="nc_cid" type="text" name="cidade" value="Piracicaba - SP" placeholder="Ex.: Piracicaba - SP" />
-      </div>
-    </div>
-
-    <div class="grid-3" style="margin-top:12px;">
-      <div>
-        <label for="nc_end">Endereço</label>
-        <input id="nc_end" type="text" name="endereco" placeholder="Rua, número, bairro..." />
-      </div>
-      <div>
-        <label for="nc_tel">Telefone</label>
-        <input id="nc_tel" type="text" name="telefone" placeholder="Ex.: (19) 3433-0000" />
-      </div>
-      <div>
-        <label for="nc_wpp">WhatsApp (com DDD)</label>
-        <input id="nc_wpp" type="text" name="whatsapp" placeholder="Ex.: (19) 99999-9999" />
-      </div>
-    </div>
-
-    <div style="margin-top:12px;">
-      <label for="nc_canal">Canal / Site / Observação</label>
-      <input id="nc_canal" type="text" name="canal" placeholder="Ex.: site.com.br ou Google Maps" />
-    </div>
-
-    <div style="margin-top:12px;">
-      <button type="submit" class="btn-ok">Salvar Novo Contato</button>
-    </div>
-  </form>
-</div>
-
-<div class="card">
-  <h3>Contatos — Diretório Consolidado ({{ total_geral }} registros)</h3>
-  <form method="get" action="/admin/contatos">
-    <div class="grid-2">
-      <div>
-        <label for="f_seg">Filtrar por Segmento</label>
-        <select id="f_seg" name="segmento">
-          <option value="">Todos os segmentos</option>
-          {% for seg in segmentos %}
-            <option value="{{ seg }}" {{ 'selected' if filtro_segmento == seg else '' }}>{{ seg }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="f_busca">Buscar por nome, cidade, endereço ou telefone</label>
-        <input id="f_busca" type="text" name="busca" value="{{ filtro_busca }}" placeholder="Digite para filtrar..." />
-      </div>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
-      <button type="submit" class="btn-prim">Filtrar</button>
-      <a class="btn-sec" href="/admin/contatos">Limpar</a>
-    </div>
-  </form>
-</div>
-
-<div class="card">
-  <h3>Registros ({{ contatos | length }})</h3>
-  {% if contatos %}
-    {% for item in contatos %}
-      <div class="cliente-box">
-        <div class="cliente-topo">
-          <div class="cliente-nome">{{ item.nome }}</div>
-          <span class="btn-sec" style="padding:4px 10px;font-size:11px;">
-            {{ item.segmento }} | {{ item.cidade }}
-          </span>
-        </div>
-        <div class="meta">
-          <strong>Endereço:</strong> {{ item.endereco }}<br>
-          <strong>Telefone:</strong> {{ item.telefone }} &nbsp;|&nbsp;
-          <strong>WhatsApp:</strong> {{ item.whatsapp_status }} &nbsp;|&nbsp;
-          <strong>Canal:</strong> {{ item.canal }}
-        </div>
-        {% if item.wpp_url %}
-          <div class="acoes">
-            <a class="btn-wpp-envio" href="{{ item.wpp_url }}" target="_blank" rel="noopener noreferrer">
-              WhatsApp ({{ item.whatsapp_fmt }})
-            </a>
-          </div>
-        {% endif %}
-      </div>
-    {% endfor %}
-  {% else %}
-    <p style="margin:0;font-size:13px;color:#94a3b8;">Nenhum contato encontrado.</p>
-  {% endif %}
-</div>
-"""
-
-
-@app.route("/admin/contatos/novo", methods=["POST"])
-@exigir_admin
-def admin_contatos_novo():
-    nome = (request.form.get("nome") or "").strip()
-    segmento = (request.form.get("segmento") or "Outros").strip()
-    cidade = (request.form.get("cidade") or "Piracicaba - SP").strip()
-    endereco = (request.form.get("endereco") or "Não informado").strip()
-    telefone = (request.form.get("telefone") or "").strip()
-    whatsapp_raw = (request.form.get("whatsapp") or "").strip()
-    canal = (request.form.get("canal") or "Cadastro Manual").strip()
-
-    if not nome:
-        return redirect(url_for("admin_contatos", aviso="Informe o nome do contato."))
-
-    norm = _normalizar_whatsapp_br(whatsapp_raw)
-    if not norm and telefone:
-        norm = _normalizar_whatsapp_br(telefone)
-
-    telefone_exibicao = telefone or (norm[1] if norm else "Não informado")
-    wpp_status = f"Sim — {norm[1]}" if norm else (whatsapp_raw or "Não informado")
-
-    base = carregar_diretorio_contatos()
-    novo_id = f"dir_{len(base) + 1:03d}_{secrets.token_hex(2)}"
-    base.insert(0, {
-        "id": novo_id,
-        "segmento": segmento or "Outros",
-        "nome": nome,
-        "cidade": cidade or "Piracicaba - SP",
-        "endereco": endereco or "Não informado",
-        "telefone": telefone_exibicao,
-        "whatsapp_status": wpp_status,
-        "whatsapp_full": norm[0] if norm else "",
-        "whatsapp_fmt": norm[1] if norm else "",
-        "tem_whatsapp": bool(norm),
-        "canal": canal or "Cadastro Manual",
-    })
-    salvar_diretorio_contatos(base)
-    return redirect(url_for("admin_contatos", aviso="Contato salvo com sucesso."))
-
-
-@app.route("/admin/contatos")
-@exigir_admin
-def admin_contatos():
-    aviso = request.args.get("aviso") or ""
-    filtro_segmento = (request.args.get("segmento") or "").strip()
-    filtro_busca = (request.args.get("busca") or "").strip()
-
-    base = carregar_diretorio_contatos()
-    segmentos = list(dict.fromkeys(i.get("segmento") or "" for i in base if i.get("segmento")))
-    busca_norm = normalizar_texto(filtro_busca)
-
-    msg_padrao = (
-        f"Olá! Tudo bem? Sou da A.I.C - Agência de Investigação Charlie ({WHATSAPP_AIC_URL}). "
-        "Atuamos com investigação particular e inteligência empresarial em Piracicaba e região."
-    )
-
-    filtrados: list[dict] = []
-    for item in base:
-        if filtro_segmento and item.get("segmento") != filtro_segmento:
-            continue
-        if busca_norm:
-            alvo = normalizar_texto(
-                f"{item.get('nome', '')} {item.get('cidade', '')} {item.get('endereco', '')} "
-                f"{item.get('telefone', '')} {item.get('canal', '')}"
-            )
-            if busca_norm not in alvo:
-                continue
-
-        view_item = dict(item)
-        tem_wpp = bool(item.get("tem_whatsapp") and item.get("whatsapp_full"))
-        view_item["wpp_url"] = (
-            _montar_url_whatsapp_saida(item["whatsapp_full"], msg_padrao)
-            if tem_wpp
-            else ""
-        )
-        filtrados.append(view_item)
-
-    corpo = render_template_string(
-        ADMIN_CONTATOS_BODY,
         aviso=aviso,
-        total_geral=len(base),
-        segmentos=segmentos,
-        contatos=filtrados,
-        filtro_segmento=filtro_segmento,
-        filtro_busca=filtro_busca,
     )
-    return _render_admin_page("contatos", corpo)
-
+    return renderizar_admin("contatos_sp", miolo)
 
 
 @app.route("/admin/contratos")
@@ -5976,18 +5587,16 @@ def admin_contatos():
 def admin_contratos():
     estado = carregar_e_limpar_estado()
     cliente_id = request.args.get("cliente_id") or ""
-    cliente = estado.get("clientes", {}).get(cliente_id) if cliente_id else None
-    prop = (cliente or {}).get("proposta") or {}
     dados_form = {
-        "modulo": prop.get("modulo") or (cliente or {}).get("modulo") or "Trabalhista",
-        "razao_social": (cliente or {}).get("nome_razao") or prop.get("cliente") or "",
+        "modulo": "Trabalhista",
+        "razao_social": "",
         "cnpj_cpf": "",
         "inscricao_estadual": "",
         "logradouro": "",
-        "bairro": prop.get("bairro") or "",
-        "cidade_uf": f"{prop.get('cidade') or 'Piracicaba'}/{prop.get('uf') or 'SP'}",
+        "bairro": "",
+        "cidade_uf": "Piracicaba/SP",
         "cep": "",
-        "telefone": (cliente or {}).get("telefone_cliente") or "",
+        "telefone": "",
         "email": "",
         "rep_nome": "",
         "rep_cargo": "",
@@ -6000,129 +5609,492 @@ def admin_contratos():
         "investigado_telefone": "",
         "investigado_cpf": "",
         "alvo_bem": "",
-        "valor_total": formatar_numero_br(prop.get("valor_numerico") or 0.0) if prop else "",
+        "valor_total": "",
         "diarias_ativas": "7 diárias alternadas",
-        "prazo_dias": prop.get("prazo_dias") or PRAZO_PADRAO_CASO,
+        "prazo_dias": "20 dias corridos",
         "carga_diaria": "até 8 horas por turno",
         "foro": "Piracicaba/SP",
         "observacoes_contrato": "",
     }
-    corpo = render_template_string(ADMIN_CONTRATOS_BODY, modulos=MODULOS, dados_form=dados_form, cliente_id=cliente_id)
-    return _render_admin_page("contratos", corpo)
+    if cliente_id and cliente_id in estado.get("clientes", {}):
+        c = estado["clientes"][cliente_id]
+        prop = c.get("proposta") or {}
+        form_cli = c.get("formulario_dados") or {}
+        dados_form["razao_social"] = form_cli.get("razao_social") or c.get("nome_razao") or ""
+        dados_form["cnpj_cpf"] = form_cli.get("cnpj_cpf") or ""
+        dados_form["telefone"] = form_cli.get("telefone") or c.get("telefone_cliente") or ""
+        dados_form["email"] = form_cli.get("email") or ""
+        dados_form["logradouro"] = form_cli.get("logradouro") or ""
+        dados_form["bairro"] = form_cli.get("bairro") or prop.get("bairro") or ""
+        dados_form["cidade_uf"] = form_cli.get("cidade_uf") or prop.get("local") or "Piracicaba/SP"
+        dados_form["cep"] = form_cli.get("cep") or ""
+        dados_form["investigado_nome"] = form_cli.get("investigado_nome") or ""
+        dados_form["investigado_telefone"] = form_cli.get("investigado_telefone") or ""
+        dados_form["investigado_cpf"] = form_cli.get("investigado_cpf") or ""
+        if prop.get("modulo") in MODULOS:
+            dados_form["modulo"] = prop["modulo"]
+        if prop.get("prazo_dias"):
+            dados_form["prazo_dias"] = prop["prazo_dias"]
+        if prop.get("valor_numerico") is not None:
+            dados_form["valor_total"] = formatar_numero_br(prop["valor_numerico"])
+
+    miolo = render_template_string(
+        ADMIN_CONTRATOS_BODY,
+        modulos=MODULOS,
+        dados_form=dados_form,
+        cliente_id=cliente_id,
+    )
+    return renderizar_admin("contratos", miolo)
 
 
 @app.route("/admin/gerar-contrato", methods=["POST"])
 @exigir_admin
 def admin_gerar_contrato():
-    cliente_id = (request.form.get("cliente_id") or "").strip()
+    f = request.form
+    cliente_id = (f.get("cliente_id") or "").strip()
+    modulo_sel = f.get("modulo") or "Trabalhista"
+    inv_nome = (f.get("investigado_nome") or "").strip()
+    inv_tel = (f.get("investigado_telefone") or "").strip()
+    inv_cpf = (f.get("investigado_cpf") or "").strip()
+
+    partes_alvo = []
+    if inv_nome:
+        partes_alvo.append(f"Nome: {inv_nome}")
+    if inv_tel:
+        partes_alvo.append(f"Telefone: {inv_tel}")
+    if inv_cpf:
+        partes_alvo.append(f"CPF: {inv_cpf}")
+    alvo_montado = " | ".join(partes_alvo) if partes_alvo else (f.get("alvo_bem") or "").strip()
+
     dados = {
-        "modulo": (request.form.get("modulo") or "Trabalhista").strip(),
-        "razao_social": (request.form.get("razao_social") or "").strip(),
-        "cnpj_cpf": (request.form.get("cnpj_cpf") or "").strip(),
-        "inscricao_estadual": (request.form.get("inscricao_estadual") or "").strip(),
-        "logradouro": (request.form.get("logradouro") or "").strip(),
-        "bairro": (request.form.get("bairro") or "").strip(),
-        "cidade_uf": (request.form.get("cidade_uf") or "Piracicaba/SP").strip(),
-        "cep": (request.form.get("cep") or "").strip(),
-        "telefone": (request.form.get("telefone") or "").strip(),
-        "email": (request.form.get("email") or "").strip(),
-        "rep_nome": (request.form.get("rep_nome") or "").strip(),
-        "rep_cargo": (request.form.get("rep_cargo") or "").strip(),
-        "rep_nacionalidade": (request.form.get("rep_nacionalidade") or "brasileiro(a)").strip(),
-        "rep_estado_civil": (request.form.get("rep_estado_civil") or "").strip(),
-        "rep_profissao": (request.form.get("rep_profissao") or "").strip(),
-        "rep_cpf": (request.form.get("rep_cpf") or "").strip(),
-        "rep_rg": (request.form.get("rep_rg") or "").strip(),
-        "investigado_nome": (request.form.get("investigado_nome") or "").strip(),
-        "investigado_telefone": (request.form.get("investigado_telefone") or "").strip(),
-        "investigado_cpf": (request.form.get("investigado_cpf") or "").strip(),
-        "alvo_bem": (request.form.get("alvo_bem") or "").strip(),
-        "valor_total": (request.form.get("valor_total") or "").strip(),
-        "diarias_ativas": (request.form.get("diarias_ativas") or "7 diárias alternadas").strip(),
-        "prazo_dias": (request.form.get("prazo_dias") or PRAZO_PADRAO_CASO).strip(),
-        "carga_diaria": (request.form.get("carga_diaria") or "até 8 horas por turno").strip(),
-        "foro": (request.form.get("foro") or "Piracicaba/SP").strip(),
-        "observacoes": (request.form.get("observacoes_contrato") or "").strip(),
+        "modulo": modulo_sel,
+        "razao_social": (f.get("razao_social") or "").strip(),
+        "cnpj_cpf": (f.get("cnpj_cpf") or "").strip(),
+        "inscricao_estadual": (f.get("inscricao_estadual") or "").strip(),
+        "logradouro": (f.get("logradouro") or "").strip(),
+        "bairro": (f.get("bairro") or "").strip(),
+        "cidade_uf": (f.get("cidade_uf") or "Piracicaba/SP").strip(),
+        "cep": (f.get("cep") or "").strip(),
+        "telefone": (f.get("telefone") or "").strip(),
+        "email": (f.get("email") or "").strip(),
+        "rep_nome": (f.get("rep_nome") or "").strip(),
+        "rep_cargo": (f.get("rep_cargo") or "").strip(),
+        "rep_nacionalidade": (f.get("rep_nacionalidade") or "brasileiro(a)").strip(),
+        "rep_estado_civil": (f.get("rep_estado_civil") or "").strip(),
+        "rep_profissao": (f.get("rep_profissao") or "").strip(),
+        "rep_cpf": (f.get("rep_cpf") or "").strip(),
+        "rep_rg": (f.get("rep_rg") or "").strip(),
+        "investigado_nome": inv_nome,
+        "investigado_telefone": inv_tel,
+        "investigado_cpf": inv_cpf,
+        "alvo_bem": alvo_montado,
+        "valor_total": (f.get("valor_total") or "").strip(),
+        "diarias_ativas": (f.get("diarias_ativas") or "7 diárias alternadas").strip(),
+        "prazo_dias": "48 horas" if eh_servico_sem_campo(modulo_sel) else formatar_prazo_dias(f.get("prazo_dias") or "20 dias corridos"),
+        "carga_diaria": (f.get("carga_diaria") or "até 8 horas por turno").strip(),
+        "foro": (f.get("foro") or "Piracicaba/SP").strip(),
+        "observacoes": (f.get("observacoes_contrato") or "").strip(),
     }
     pdf_bytes = gerar_pdf_contrato_bytes(dados)
+    nome_arq = limpar_nome_arquivo("contrato", dados["razao_social"] or modulo_sel, "pdf")
+
     if cliente_id:
-        agora = agora_br()
         with ESTADO_LOCK:
-            estado_db = _carregar_estado_locked()
-            c_real = estado_db["clientes"].get(cliente_id)
-            if c_real:
-                pasta_dir = _garantir_pasta_cliente(c_real)
-                nome_arq = limpar_nome_arquivo("Contrato_AIC", dados["razao_social"] or cliente_id, "pdf")
-                with open(os.path.join(pasta_dir, nome_arq), "wb") as f:
-                    f.write(pdf_bytes)
-                c_real["contrato_arquivo"] = nome_arq
-                c_real["contrato_gerado"] = True
-                c_real["contrato_gerado_em"] = agora.strftime("%d/%m/%Y %H:%M")
-                c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
-                _salvar_estado_locked(estado_db)
-    nome_dl = limpar_nome_arquivo("Contrato_AIC", dados["razao_social"] or "Cliente", "pdf")
-    return send_file(io.BytesIO(pdf_bytes), mimetype="application/pdf", as_attachment=True, download_name=nome_dl)
+            estado = _carregar_estado_locked()
+            c = estado.get("clientes", {}).get(cliente_id)
+            if c:
+                pasta_cli = _garantir_pasta_cliente(c)
+                with open(os.path.join(pasta_cli, nome_arq), "wb") as out:
+                    out.write(pdf_bytes)
+                c["contrato_gerado"] = True
+                c["contrato_gerado_em"] = agora_br().strftime("%d/%m/%Y %H:%M")
+                c["formulario_dados"] = None
+                _salvar_estado_locked(estado)
+
+    return send_file(io.BytesIO(pdf_bytes), mimetype="application/pdf", as_attachment=True, download_name=nome_arq)
 
 
 @app.route("/admin/relatorios")
 @exigir_admin
 def admin_relatorios():
-    modulo_atual = request.args.get("modulo") or "Trabalhista"
-    if modulo_atual not in MODULOS:
-        modulo_atual = "Trabalhista"
-    corpo = render_template_string(
+    miolo = render_template_string(
         ADMIN_RELATORIOS_BODY,
         modulos=MODULOS,
-        modulo_atual=modulo_atual,
+        modulo_atual="Trabalhista",
         texto_padrao=TEXTO_PADRAO_RELATO,
     )
-    return _render_admin_page("relatorios", corpo)
+    return renderizar_admin("relatorios", miolo)
 
 
 @app.route("/admin/gerar-relatorio", methods=["POST"])
 @exigir_admin
 def admin_gerar_relatorio():
+    f = request.form
     agora = agora_br()
-    modulo = (request.form.get("modulo") or "Trabalhista").strip()
-    if modulo not in MODULOS:
-        modulo = "Trabalhista"
-    contratante = (request.form.get("contratante") or "CONTRATANTE").strip()
-    doc_contratante = (request.form.get("doc_contratante") or "Não informado").strip()
-    rep_legal = (request.form.get("rep_legal") or "Não se aplica").strip()
-    alvo_objeto = (request.form.get("alvo_objeto") or "Não informado").strip()
-    periodo = (request.form.get("periodo_diligencias") or agora.strftime("%d/%m/%Y")).strip()
-    relato = (request.form.get("relato") or TEXTO_PADRAO_RELATO).strip()
-    protocolo_custom = (request.form.get("protocolo_custom") or "").strip()
+    modulo_sel = f.get("modulo") or "Trabalhista"
+    cod = CODIGOS_MODULO.get(modulo_sel, "REL")
+    protocolo_custom = (f.get("protocolo_custom") or "").strip()
+    protocolo = protocolo_custom or f"AIC-{cod}-{agora.strftime('%Y%m%d%H%M')}"
+    contratante = (f.get("contratante") or "Contratante").strip()
 
-    cod_mod = CODIGOS_MODULO.get(modulo, "GEN")
-    protocolo = protocolo_custom or f"AIC-{agora.strftime('%Y%m%d')}-{cod_mod}-{secrets.token_hex(2).upper()}"
-    fotos_preparadas, _ = extrair_fotos_do_request(request.files, request.form)
-
-    dados_rel = {
+    dados = {
         "protocolo": protocolo,
-        "modulo": modulo,
+        "modulo": modulo_sel,
         "contratante": contratante,
-        "doc_contratante": doc_contratante,
-        "rep_legal": rep_legal,
-        "alvo_objeto": alvo_objeto,
-        "periodo": periodo,
-        "relato": relato,
+        "doc_contratante": (f.get("doc_contratante") or "Não informado").strip(),
+        "rep_legal": (f.get("rep_legal") or "Não se aplica / Não informado").strip(),
+        "alvo_objeto": (f.get("alvo_objeto") or "Não informado").strip(),
+        "periodo": (f.get("periodo_diligencias") or "Não informado").strip(),
+        "relato": (f.get("relato") or TEXTO_PADRAO_RELATO).strip(),
         "agora": agora,
     }
+    fotos_prep, _ = extrair_fotos_do_request(request.files, f)
+    pdf_primeira = renderizar_pdf_relatorio(dados, fotos_prep, total_paginas_final=None)
+    m_pages = re.findall(rb"/Type\s*/Page\b", pdf_primeira)
+    total_pg = max(1, len(m_pages))
+    pdf_final = renderizar_pdf_relatorio(dados, fotos_prep, total_paginas_final=total_pg)
+    nome_arq = limpar_nome_arquivo("relatorio", f"{protocolo}_{contratante}", "pdf")
+    return send_file(io.BytesIO(pdf_final), mimetype="application/pdf", as_attachment=True, download_name=nome_arq)
 
-    pdf_pass1 = renderizar_pdf_relatorio(dados_rel, fotos_preparadas, total_paginas_final=None)
-    total_pags = max(2, pdf_pass1.count(b"/Type /Page") - pdf_pass1.count(b"/Type /Pages"))
-    pdf_final = renderizar_pdf_relatorio(dados_rel, fotos_preparadas, total_paginas_final=total_pags)
 
-    nome_dl = limpar_nome_arquivo("Relatorio_AIC", protocolo, "pdf")
-    return send_file(io.BytesIO(pdf_final), mimetype="application/pdf", as_attachment=True, download_name=nome_dl)
+# ==============================================================================
+# ROTAS DO CLIENTE
+# ==============================================================================
 
+
+@app.route("/c/<token>")
+def portal_cliente(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+
+    status_rel = status_relatorio_cliente(cliente)
+    if cliente.get("relatorio_arquivo") or status_rel["prazo_cumprido"]:
+        miolo = render_template_string(CLIENTE_AGUARDANDO_BODY, token=token, cliente=cliente, status=status_rel)
+        return renderizar_cliente(cliente, miolo, status_rel)
+
+    if cliente.get("comprovante_arquivo"):
+        miolo = render_template_string(CLIENTE_AGUARDANDO_BODY, token=token, cliente=cliente, status=status_rel)
+        return renderizar_cliente(cliente, miolo, status_rel)
+
+    if cliente.get("contrato_assinado_arquivo"):
+        return redirect(url_for("cliente_pagamento", token=token))
+
+    if cliente.get("contrato_gerado"):
+        return redirect(url_for("cliente_contrato", token=token))
+
+    if cliente.get("proposta_aceita"):
+        return redirect(url_for("cliente_dados", token=token))
+
+    modulo_ini = cliente.get("modulo") or cliente.get("modulo_pre_selecionado") or "Levantamento de Dados"
+    if modulo_ini not in MODULOS:
+        modulo_ini = "Levantamento de Dados"
+
+    miolo = render_template_string(
+        CLIENTE_PROPOSTA_BODY,
+        token=token,
+        cliente=cliente,
+        proposta=cliente.get("proposta"),
+        modulos=MODULOS,
+        modulo_inicial=modulo_ini,
+    )
+    return renderizar_cliente(cliente, miolo, status_rel)
+
+
+@app.route("/c/<token>/calcular", methods=["POST"])
+def cliente_calcular(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+
+    nome_razao = (request.form.get("nome_razao") or "").strip()
+    modulo_sel = request.form.get("modulo") or cliente.get("modulo") or "Levantamento de Dados"
+    if modulo_sel not in MODULOS:
+        modulo_sel = "Levantamento de Dados"
+    sem_campo = eh_servico_sem_campo(modulo_sel)
+    cidade = "Piracicaba" if sem_campo else (request.form.get("cidade") or "").strip()
+    estado_uf = "SP" if sem_campo else normalizar_uf(request.form.get("estado") or "SP")
+    bairro = "" if sem_campo else (request.form.get("bairro") or "").strip()
+    prazo = "48 horas" if sem_campo else (request.form.get("prazo") or "").strip()
+
+    proposta = calcular_orcamento_oculto(
+        nome_razao=nome_razao,
+        cidade=cidade,
+        bairro=bairro,
+        prazo_raw=prazo,
+        modulo=modulo_sel,
+        uf=estado_uf,
+    )
+
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        c_real = estado.get("clientes", {}).get(cliente["id"])
+        if c_real:
+            if c_real.get("definido_pelo_admin") and c_real.get("proposta"):
+                proposta = c_real["proposta"]
+                proposta["cliente"] = nome_razao or proposta.get("cliente") or ""
+            c_real["nome_razao"] = nome_razao
+            c_real["modulo"] = proposta["modulo"]
+            c_real["pasta_nome"] = slug_pasta_cliente(nome_razao or "cliente", c_real["id"])
+            _garantir_pasta_cliente(c_real)
+            c_real["proposta"] = proposta
+            c_real["ultima_atualizacao"] = agora_br().strftime("%d/%m/%Y %H:%M")
+            _salvar_estado_locked(estado)
+
+    return redirect(url_for("portal_cliente", token=token))
+
+
+@app.route("/c/<token>/proposta.pdf")
+def cliente_proposta_pdf(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente or not cliente.get("proposta"):
+        return ("Proposta não encontrada", 404)
+    pdf_bytes = gerar_pdf_proposta_bytes(cliente)
+    nome_arq = limpar_nome_arquivo("proposta", cliente.get("nome_razao") or cliente.get("pasta_nome") or "cliente", "pdf")
+    return send_file(io.BytesIO(pdf_bytes), mimetype="application/pdf", as_attachment=True, download_name=nome_arq)
+
+
+@app.route("/c/<token>/aceitar-proposta", methods=["POST"])
+def cliente_aceitar_proposta(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    agora = agora_br()
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        c_real = estado.get("clientes", {}).get(cliente["id"])
+        if c_real:
+            c_real["proposta_aceita"] = True
+            c_real["proposta_aceita_em"] = agora.strftime("%d/%m/%Y %H:%M")
+            c_real["proposta_aceita_em_iso"] = agora.isoformat()
+            c_real["ultima_atualizacao"] = agora.strftime("%d/%m/%Y %H:%M")
+            _salvar_estado_locked(estado)
+    return redirect(url_for("cliente_dados", token=token))
+
+
+@app.route("/c/<token>/dados", methods=["GET", "POST"])
+def cliente_dados(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+
+    proposta = cliente.get("proposta") or {}
+    modulo_atual = proposta.get("modulo") or cliente.get("modulo") or "Levantamento de Dados"
+    sem_campo = bool(proposta.get("sem_campo")) or eh_servico_sem_campo(modulo_atual)
+
+    if request.method == "POST":
+        f = request.form
+        razao = (f.get("razao_social") or "").strip()
+        tel = (f.get("telefone") or "").strip()
+        inv_nome = (f.get("investigado_nome") or "").strip()
+        inv_tel = (f.get("investigado_telefone") or "").strip()
+        inv_cpf = (f.get("investigado_cpf") or "").strip()
+
+        partes_alvo = []
+        if inv_nome:
+            partes_alvo.append(f"Nome: {inv_nome}")
+        if inv_tel:
+            partes_alvo.append(f"Telefone: {inv_tel}")
+        if inv_cpf:
+            partes_alvo.append(f"CPF: {inv_cpf}")
+        alvo_str = " | ".join(partes_alvo)
+
+        form_dados = {
+            "razao_social": razao,
+            "cnpj_cpf": (f.get("cnpj_cpf") or "").strip(),
+            "telefone": tel,
+            "email": (f.get("email") or "").strip(),
+            "logradouro": (f.get("logradouro") or "").strip(),
+            "bairro": (f.get("bairro") or proposta.get("bairro") or "").strip(),
+            "cidade_uf": (f.get("cidade_uf") or proposta.get("local") or "Piracicaba/SP").strip(),
+            "cep": (f.get("cep") or "").strip(),
+            "investigado_nome": inv_nome,
+            "investigado_telefone": inv_tel,
+            "investigado_cpf": inv_cpf,
+            "alvo_bem": alvo_str,
+        }
+        with ESTADO_LOCK:
+            estado = _carregar_estado_locked()
+            c_real = estado.get("clientes", {}).get(cliente["id"])
+            if c_real:
+                if razao:
+                    c_real["nome_razao"] = razao
+                    c_real["pasta_nome"] = slug_pasta_cliente(razao, c_real["id"])
+                    _garantir_pasta_cliente(c_real)
+                if tel:
+                    c_real["telefone_cliente"] = tel
+                c_real["formulario_dados"] = form_dados
+                c_real["ultima_atualizacao"] = agora_br().strftime("%d/%m/%Y %H:%M")
+                _salvar_estado_locked(estado)
+        return redirect(url_for("cliente_contrato", token=token))
+
+    miolo = render_template_string(
+        CLIENTE_DADOS_BODY,
+        token=token,
+        cliente=cliente,
+        proposta=proposta,
+        modulo_atual=modulo_atual,
+        sem_campo=sem_campo,
+    )
+    return renderizar_cliente(cliente, miolo, status_relatorio_cliente(cliente))
+
+
+@app.route("/c/<token>/contrato")
+def cliente_contrato(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    miolo = render_template_string(CLIENTE_CONTRATO_BODY, token=token, cliente=cliente)
+    return renderizar_cliente(cliente, miolo, status_relatorio_cliente(cliente))
+
+
+@app.route("/c/<token>/contrato.pdf")
+def cliente_contrato_pdf(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    prop = cliente.get("proposta") or {}
+    form_d = cliente.get("formulario_dados") or {}
+    modulo_sel = prop.get("modulo") or cliente.get("modulo") or "Levantamento de Dados"
+    sem_campo = bool(prop.get("sem_campo")) or eh_servico_sem_campo(modulo_sel)
+    prazo_contrato = "48 horas" if sem_campo else (prop.get("prazo_dias") or "20 dias corridos")
+
+    dados_contrato = {
+        "modulo": modulo_sel,
+        "razao_social": form_d.get("razao_social") or cliente.get("nome_razao") or "CONTRATANTE",
+        "cnpj_cpf": form_d.get("cnpj_cpf") or "",
+        "inscricao_estadual": "",
+        "logradouro": form_d.get("logradouro") or "",
+        "bairro": form_d.get("bairro") or prop.get("bairro") or "",
+        "cidade_uf": form_d.get("cidade_uf") or prop.get("local") or "Piracicaba/SP",
+        "cep": form_d.get("cep") or "",
+        "telefone": form_d.get("telefone") or cliente.get("telefone_cliente") or "",
+        "email": form_d.get("email") or "",
+        "rep_nome": "",
+        "rep_cargo": "",
+        "rep_nacionalidade": "brasileiro(a)",
+        "rep_estado_civil": "",
+        "rep_profissao": "",
+        "rep_cpf": "",
+        "rep_rg": "",
+        "investigado_nome": form_d.get("investigado_nome") or "",
+        "investigado_telefone": form_d.get("investigado_telefone") or "",
+        "investigado_cpf": form_d.get("investigado_cpf") or "",
+        "alvo_bem": form_d.get("alvo_bem") or "",
+        "valor_total": formatar_numero_br(prop.get("valor_numerico") or 0),
+        "diarias_ativas": "Sem campo (48h)" if sem_campo else "7 diárias alternadas",
+        "prazo_dias": prazo_contrato,
+        "carga_diaria": "até 8 horas por turno",
+        "foro": "Piracicaba/SP",
+        "observacoes": "",
+    }
+    pdf_bytes = gerar_pdf_contrato_bytes(dados_contrato)
+    nome_arq = limpar_nome_arquivo("contrato", dados_contrato["razao_social"], "pdf")
+
+    with ESTADO_LOCK:
+        estado = _carregar_estado_locked()
+        c_real = estado.get("clientes", {}).get(cliente["id"])
+        if c_real:
+            pasta_cli = _garantir_pasta_cliente(c_real)
+            with open(os.path.join(pasta_cli, nome_arq), "wb") as out:
+                out.write(pdf_bytes)
+            c_real["contrato_gerado"] = True
+            c_real["contrato_gerado_em"] = agora_br().strftime("%d/%m/%Y %H:%M")
+            c_real["formulario_dados"] = None
+            _salvar_estado_locked(estado)
+
+    return send_file(io.BytesIO(pdf_bytes), mimetype="application/pdf", as_attachment=True, download_name=nome_arq)
+
+
+@app.route("/c/<token>/enviar-contrato-assinado", methods=["POST"])
+def cliente_enviar_contrato_assinado(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    arq = request.files.get("contrato_assinado")
+    if arq and arq.filename:
+        ext = os.path.splitext(arq.filename)[1].lower() or ".pdf"
+        with ESTADO_LOCK:
+            estado = _carregar_estado_locked()
+            c_real = estado.get("clientes", {}).get(cliente["id"])
+            if c_real:
+                pasta_cli = _garantir_pasta_cliente(c_real)
+                nome_arq = limpar_nome_arquivo("contrato_assinado", c_real.get("nome_razao") or c_real.get("pasta_nome") or "cliente", ext)
+                arq.save(os.path.join(pasta_cli, nome_arq))
+                c_real["contrato_assinado_arquivo"] = nome_arq
+                c_real["contrato_assinado_em"] = agora_br().strftime("%d/%m/%Y %H:%M")
+                c_real["ultima_atualizacao"] = agora_br().strftime("%d/%m/%Y %H:%M")
+                _salvar_estado_locked(estado)
+    return redirect(url_for("cliente_pagamento", token=token))
+
+
+@app.route("/c/<token>/pagamento")
+def cliente_pagamento(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    proposta = cliente.get("proposta") or {}
+    valor_total = float(proposta.get("valor_numerico") or 1.0)
+    sinal_50 = float(proposta.get("sinal_50") or round(valor_total * 0.5, 2))
+    txid = f"AIC{cliente['id'][:8].upper()}"
+    pix_copia_cola = gerar_codigo_pix_copia_cola(valor_total, txid=txid)
+    pix_sinal_copia_cola = gerar_codigo_pix_copia_cola(sinal_50, txid=f"{txid}50")
+    miolo = render_template_string(
+        CLIENTE_PAGAMENTO_BODY,
+        token=token,
+        cliente=cliente,
+        proposta=proposta,
+        chave_pix=CHAVE_PIX_PAGAMENTO,
+        recebedor_pix=RECEBEDOR_PIX_NOME,
+        pix_copia_cola=pix_copia_cola,
+        pix_sinal_copia_cola=pix_sinal_copia_cola,
+        sinal_50_fmt=formatar_brl(sinal_50),
+    )
+    return renderizar_cliente(cliente, miolo, status_relatorio_cliente(cliente))
+
+
+@app.route("/c/<token>/enviar-comprovante", methods=["POST"])
+def cliente_enviar_comprovante(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    arq = request.files.get("comprovante")
+    if arq and arq.filename:
+        ext = os.path.splitext(arq.filename)[1].lower() or ".pdf"
+        with ESTADO_LOCK:
+            estado = _carregar_estado_locked()
+            c_real = estado.get("clientes", {}).get(cliente["id"])
+            if c_real:
+                pasta_cli = _garantir_pasta_cliente(c_real)
+                nome_arq = limpar_nome_arquivo("comprovante", c_real.get("nome_razao") or c_real.get("pasta_nome") or "cliente", ext)
+                arq.save(os.path.join(pasta_cli, nome_arq))
+                c_real["comprovante_arquivo"] = nome_arq
+                c_real["comprovante_em"] = agora_br().strftime("%d/%m/%Y %H:%M")
+                c_real["ultima_atualizacao"] = agora_br().strftime("%d/%m/%Y %H:%M")
+                _salvar_estado_locked(estado)
+    return redirect(url_for("portal_cliente", token=token))
+
+
+@app.route("/c/<token>/relatorio.pdf")
+def cliente_baixar_relatorio(token: str):
+    cliente = obter_cliente_por_token(token)
+    if not cliente:
+        return ("Link inválido ou expirado.", 404)
+    status_rel = status_relatorio_cliente(cliente)
+    if not status_rel["prazo_cumprido"]:
+        return ("O relatório só é liberado após o cumprimento do prazo do caso.", 403)
+    if not cliente.get("relatorio_arquivo"):
+        return ("Relatório ainda não inserido pela agência.", 404)
+    pasta_cli = _garantir_pasta_cliente(cliente)
+    caminho = os.path.join(pasta_cli, cliente["relatorio_arquivo"])
+    if not os.path.exists(caminho):
+        return ("Arquivo do relatório não encontrado.", 404)
+    return send_file(caminho, as_attachment=True, download_name=cliente["relatorio_arquivo"])
+
+
+# Inicializa a base de contatos SP (122 empresas/escritórios) ao subir o app
+carregar_contatos_sp()
 
 if __name__ == "__main__":
-    os.makedirs(PASTA_DADOS, exist_ok=True)
-    os.makedirs(PASTA_CLIENTES, exist_ok=True)
-    carregar_e_limpar_estado()
-    carregar_contatos_sp()
-    carregar_diretorio_contatos()
     porta = int(os.environ.get("PORT", "8080"))
     app.run(host="0.0.0.0", port=porta, debug=False)
