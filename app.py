@@ -63,6 +63,7 @@ PASTA_CLIENTES = os.path.join(PASTA_DADOS, "clientes")
 ARQUIVO_ESTADO = os.path.join(PASTA_DADOS, "estado_unificado.json")
 ARQUIVO_CONTATOS_SP = os.path.join(PASTA_DADOS, "contatos_sp_investigacao.json")
 CAMINHO_LOGO = os.path.join(PASTA_BASE, "logo-aic.jpg")
+ARQUIVO_DIRETORIO_CONTATOS = os.path.join(PASTA_DADOS, "diretorio_contatos_aic.json")
 
 BASE_LAT = -22.6940472
 BASE_LON = -47.6552268
