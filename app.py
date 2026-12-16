@@ -5578,6 +5578,8 @@ def admin_contatos_sp():
         filtro_status=filtro_status,
     )
     return _render_admin_page("contatos_sp", corpo)
+   
+    
     DIRETORIO_PDF_INICIAL: list[dict] = [
     # 1. Escritórios de Advocacia (41)
     {"segmento": "1. Escritórios de Advocacia", "nome": "Advocacia Godoy", "cidade": "Piracicaba - SP", "endereco": "R. Moraes Barros, 956 - Centro", "telefone": "(19) 3433-7202", "whatsapp_status": "Sim — (19) 3433-7202", "whatsapp_num": "(19) 3433-7202", "canal": "advocaciagodoy.com.br"},
