@@ -5580,7 +5580,7 @@ def admin_contatos_sp():
     return _render_admin_page("contatos_sp", corpo)
    
     
-    [DIRETORIO_PDF_INICIAL: list[dict] = [
+    DIRETORIO_PDF_INICIAL: list[dict] = [
     # 1. Escritórios de Advocacia (41)
     {"segmento": "1. Escritórios de Advocacia", "nome": "Advocacia Godoy", "cidade": "Piracicaba - SP", "endereco": "R. Moraes Barros, 956 - Centro", "telefone": "(19) 3433-7202", "whatsapp_status": "Sim — (19) 3433-7202", "whatsapp_num": "(19) 3433-7202", "canal": "advocaciagodoy.com.br"},
     {"segmento": "1. Escritórios de Advocacia", "nome": "Advocacia Ávila - Dr. Cristiano Ávila", "cidade": "Piracicaba - SP", "endereco": "R. Prudente de Morais, 459 - 2º Andar - Centro", "telefone": "(11) 98519-3150", "whatsapp_status": "Sim — (11) 98519-3150", "whatsapp_num": "(11) 98519-3150", "canal": "advocaciaavila.com.br"},
